@@ -15,6 +15,8 @@ export type {
     CacheLog,
     ColormapName,
     ColormapSpec,
+    FeatureSpec,
+    FeatureType,
     RgbStop,
 } from "./simularium/index.js";
 export type { ISimulariumFile } from "./simularium/ISimulariumFile.js";

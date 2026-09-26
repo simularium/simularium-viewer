@@ -1169,9 +1169,14 @@ class VisGeometry {
         this.renderer.updateColormapAtlas(lutWidth, lutAtlasRows, lutAtlas);
     }
 
-    /** Apply a colormap to the given agent type. */
+    /**
+     * Apply a colormap to the given agent type. Does nothing, having warned,
+     * if the type does not declare a feature with `spec.featureKey`.
+     */
     public setColormapForType(agentType: number, spec: ColormapSpec): void {
-        this.colorHandler.setColormapForType(agentType, spec);
+        if (!this.colorHandler.setColormapForType(agentType, spec)) {
+            return;
+        }
         this.updateColormapAtlas();
         // Per-instance feature attributes are written by addInstance during
         // updateScene. Re-run it now so the change is visible even when no
@@ -1236,6 +1241,12 @@ class VisGeometry {
             const lookupKey = url ? checkAndSanitizePath(url) : displayType;
             // map id --> lookupKey
             this.visGeomMap.set(Number(id), lookupKey);
+            // Record the features this type carries before registering any
+            // colormap, since the colormap's featureKey resolves against them.
+            this.colorHandler.setFeaturesForType(
+                Number(id),
+                entry.geometry.features ?? []
+            );
             // Auto-register any per-type colormap declared on the type.
             if (entry.geometry.colormap) {
                 this.colorHandler.setColormapForType(
@@ -1516,10 +1527,12 @@ class VisGeometry {
         // NaN means "not applicable" and a missing index means this agent
         // does not carry the feature at all. Neither can go to the shader:
         // clamp(NaN) and the LUT index derived from it are undefined in GLSL.
-        // Fall back to solid mode so the agent renders in its type color.
-        // A `nanColor` option to render these distinctly comes with the schema
-        // order (V3).
-        if (!Number.isFinite(v)) return [0, 1];
+        if (!Number.isFinite(v)) {
+            // With a nanColor, the colormap's LUT has that color written at
+            // entry 0, so sending value 0 on this type's row renders it.
+            // Without one, fall back to the type's solid color.
+            return cm.nanColor ? [0, cm.lutRow + 2] : [0, 1];
+        }
         const range = cm.max - cm.min;
         const t = range !== 0 ? (v - cm.min) / range : 0;
         const clamped = Math.max(0, Math.min(1, t));

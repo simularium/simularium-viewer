@@ -11,17 +11,41 @@ import {
     COLORMAP_LUT_FLOATS,
 } from "../visGeometry/Colormaps.js";
 import { ColormapSpec } from "../simularium/types.js";
+import { Color } from "three";
 import jsLogger from "js-logger";
 import VisGeometry from "../visGeometry/index.js";
 import { AgentData } from "../simularium/types.js";
 
 const spec = (over: Partial<ColormapSpec> = {}): ColormapSpec => ({
     name: "viridis",
-    featureIndex: 0,
+    featureKey: "volume",
     min: 0,
     max: 10,
     ...over,
 });
+
+/** The features every type in these tests declares. */
+const FEATURES = [{ key: "volume" }, { key: "height" }];
+
+const warnSpy = () =>
+    vi.spyOn(jsLogger.get("visgeometry"), "warn").mockImplementation(() => {
+        /* keep the test output quiet */
+    });
+
+/** setColormapForType returns null for an unknown key; these use known ones. */
+const registered = (
+    result: ReturnType<ColorHandler["setColormapForType"]>
+): NonNullable<ReturnType<ColorHandler["setColormapForType"]>> => {
+    expect(result).not.toBeNull();
+    return result as NonNullable<typeof result>;
+};
+
+/** A handler where the given types all declare FEATURES. */
+const handlerWithFeatures = (...agentTypes: number[]): ColorHandler => {
+    const handler = new ColorHandler();
+    agentTypes.forEach((t) => handler.setFeaturesForType(t, FEATURES));
+    return handler;
+};
 
 const agentWithFeatures = (features: number[]): AgentData =>
     ({ ...VisGeometry.getNullAgent(), type: 7, features } as AgentData);
@@ -55,7 +79,7 @@ describe("VisGeometry color-utils", () => {
         test("buildColormapLut produces a 256-entry RGBA LUT for built-ins", () => {
             const lut = buildColormapLut({
                 name: "viridis",
-                featureIndex: 0,
+                featureKey: "volume",
                 min: 0,
                 max: 1,
             });
@@ -70,7 +94,7 @@ describe("VisGeometry color-utils", () => {
         test("gray ramp interpolates from black to white", () => {
             const lut = buildColormapLut({
                 name: "gray",
-                featureIndex: 0,
+                featureKey: "volume",
                 min: 0,
                 max: 1,
             });
@@ -96,7 +120,7 @@ describe("VisGeometry color-utils", () => {
                     [1, 0, 0],
                     [0, 0, 1],
                 ],
-                featureIndex: 0,
+                featureKey: "volume",
                 min: 0,
                 max: 1,
             };
@@ -111,7 +135,7 @@ describe("VisGeometry color-utils", () => {
         test("sampleColormap clamps t outside [0,1]", () => {
             const spec: ColormapSpec = {
                 name: "gray",
-                featureIndex: 0,
+                featureKey: "volume",
                 min: 0,
                 max: 1,
             };
@@ -127,7 +151,7 @@ describe("VisGeometry color-utils", () => {
             expect(() =>
                 buildColormapLut({
                     name: "definitely-not-a-map" as unknown as never,
-                    featureIndex: 0,
+                    featureKey: "volume",
                     min: 0,
                     max: 1,
                 })
@@ -137,13 +161,15 @@ describe("VisGeometry color-utils", () => {
 
     describe("ColorHandler colormap mode", () => {
         test("setColormapForType registers a row in the LUT atlas", () => {
-            const handler = new ColorHandler();
-            const result = handler.setColormapForType(7, {
-                name: "viridis",
-                featureIndex: 0,
-                min: 0,
-                max: 1,
-            });
+            const handler = handlerWithFeatures(0, 1, 2, 3, 5, 7, 99);
+            const result = registered(
+                handler.setColormapForType(7, {
+                    name: "viridis",
+                    featureKey: "volume",
+                    min: 0,
+                    max: 1,
+                })
+            );
             expect(result.lutRow).toBe(0);
             expect(result.lutAtlasRows).toBe(1);
             expect(result.lutAtlas.length).toBe(COLORMAP_LUT_FLOATS);
@@ -155,47 +181,53 @@ describe("VisGeometry color-utils", () => {
         });
 
         test("registering a second type appends a new atlas row", () => {
-            const handler = new ColorHandler();
+            const handler = handlerWithFeatures(0, 1, 2, 3, 5, 7, 99);
             handler.setColormapForType(1, {
                 name: "viridis",
-                featureIndex: 0,
+                featureKey: "volume",
                 min: 0,
                 max: 1,
             });
-            const second = handler.setColormapForType(2, {
-                name: "plasma",
-                featureIndex: 1,
-                min: -1,
-                max: 1,
-            });
+            const second = registered(
+                handler.setColormapForType(2, {
+                    name: "plasma",
+                    featureKey: "height",
+                    min: -1,
+                    max: 1,
+                })
+            );
             expect(second.lutRow).toBe(1);
             expect(second.lutAtlasRows).toBe(2);
             expect(second.lutAtlas.length).toBe(2 * COLORMAP_LUT_FLOATS);
         });
 
         test("re-registering a type reuses its atlas row", () => {
-            const handler = new ColorHandler();
-            const first = handler.setColormapForType(5, {
-                name: "viridis",
-                featureIndex: 0,
-                min: 0,
-                max: 1,
-            });
-            const replaced = handler.setColormapForType(5, {
-                name: "plasma",
-                featureIndex: 0,
-                min: 0,
-                max: 1,
-            });
+            const handler = handlerWithFeatures(0, 1, 2, 3, 5, 7, 99);
+            const first = registered(
+                handler.setColormapForType(5, {
+                    name: "viridis",
+                    featureKey: "volume",
+                    min: 0,
+                    max: 1,
+                })
+            );
+            const replaced = registered(
+                handler.setColormapForType(5, {
+                    name: "plasma",
+                    featureKey: "volume",
+                    min: 0,
+                    max: 1,
+                })
+            );
             expect(replaced.lutRow).toBe(first.lutRow);
             expect(replaced.lutAtlasRows).toBe(1);
         });
 
         test("clearColormapForType removes the per-type mapping", () => {
-            const handler = new ColorHandler();
+            const handler = handlerWithFeatures(0, 1, 2, 3, 5, 7, 99);
             handler.setColormapForType(3, {
                 name: "gray",
-                featureIndex: 0,
+                featureKey: "volume",
                 min: 0,
                 max: 1,
             });
@@ -205,10 +237,10 @@ describe("VisGeometry color-utils", () => {
         });
 
         test("getLutAtlas exposes width and row count", () => {
-            const handler = new ColorHandler();
+            const handler = handlerWithFeatures(0, 1, 2, 3, 5, 7, 99);
             handler.setColormapForType(1, {
                 name: "viridis",
-                featureIndex: 0,
+                featureKey: "volume",
                 min: 0,
                 max: 1,
             });
@@ -221,7 +253,7 @@ describe("VisGeometry color-utils", () => {
 
     describe("LUT atlas row reuse", () => {
         test("set, clear, set on the same type keeps the atlas at one row", () => {
-            const handler = new ColorHandler();
+            const handler = handlerWithFeatures(0, 1, 2, 3, 5, 7, 99);
             for (let i = 0; i < 5; i++) {
                 handler.setColormapForType(7, spec());
                 expect(handler.getLutAtlas().lutAtlasRows).toBe(1);
@@ -232,13 +264,15 @@ describe("VisGeometry color-utils", () => {
         });
 
         test("a row released by one type is reused by the next", () => {
-            const handler = new ColorHandler();
+            const handler = handlerWithFeatures(0, 1, 2, 3, 5, 7, 99);
             handler.setColormapForType(1, spec());
             handler.setColormapForType(2, spec({ name: "plasma" }));
             expect(handler.getLutAtlas().lutAtlasRows).toBe(2);
 
             handler.clearColormapForType(1);
-            const third = handler.setColormapForType(3, spec({ name: "gray" }));
+            const third = registered(
+                handler.setColormapForType(3, spec({ name: "gray" }))
+            );
 
             expect(third.lutRow).toBe(0);
             expect(third.lutAtlasRows).toBe(2);
@@ -247,7 +281,7 @@ describe("VisGeometry color-utils", () => {
         });
 
         test("clearing the last colormap drops the atlas entirely", () => {
-            const handler = new ColorHandler();
+            const handler = handlerWithFeatures(0, 1, 2, 3, 5, 7, 99);
             handler.setColormapForType(1, spec());
             handler.setColormapForType(2, spec());
 
@@ -262,7 +296,7 @@ describe("VisGeometry color-utils", () => {
         });
 
         test("clearing a type that has no colormap is a no-op", () => {
-            const handler = new ColorHandler();
+            const handler = handlerWithFeatures(0, 1, 2, 3, 5, 7, 99);
             handler.setColormapForType(1, spec());
             handler.clearColormapForType(99);
             handler.clearColormapForType(99);
@@ -272,12 +306,150 @@ describe("VisGeometry color-utils", () => {
         });
     });
 
+    describe("featureKey resolution", () => {
+        test("a colormap resolves its key to the feature's record index", () => {
+            const handler = handlerWithFeatures(7);
+            const result = registered(
+                handler.setColormapForType(7, spec({ featureKey: "height" }))
+            );
+
+            expect(result.lutRow).toBe(0);
+            expect(handler.getColormapInfoForType(7)?.featureIndex).toBe(1);
+        });
+
+        test("an unknown key warns and registers nothing", () => {
+            const handler = handlerWithFeatures(7);
+            const warn = warnSpy();
+
+            const result = handler.setColormapForType(
+                7,
+                spec({ featureKey: "not-a-feature" })
+            );
+
+            expect(result).toBeNull();
+            expect(handler.getColormapInfoForType(7)).toBeNull();
+            expect(handler.hasAnyColormap()).toBe(false);
+            // the atlas is untouched, so no row was consumed
+            expect(handler.getLutAtlas().lutAtlasRows).toBe(0);
+            expect(warn).toHaveBeenCalledTimes(1);
+            expect(warn.mock.calls[0][0]).toContain("not-a-feature");
+
+            warn.mockRestore();
+        });
+
+        test("a type that declares no features cannot take a colormap", () => {
+            const handler = new ColorHandler();
+            const warn = warnSpy();
+
+            expect(handler.setColormapForType(7, spec())).toBeNull();
+
+            warn.mockRestore();
+        });
+
+        test("the same key resolves to different indices on different types", () => {
+            const handler = new ColorHandler();
+            handler.setFeaturesForType(1, [{ key: "volume" }, { key: "age" }]);
+            handler.setFeaturesForType(2, [{ key: "age" }, { key: "volume" }]);
+
+            registered(
+                handler.setColormapForType(1, spec({ featureKey: "age" }))
+            );
+            registered(
+                handler.setColormapForType(2, spec({ featureKey: "age" }))
+            );
+
+            expect(handler.getColormapInfoForType(1)?.featureIndex).toBe(1);
+            expect(handler.getColormapInfoForType(2)?.featureIndex).toBe(0);
+        });
+    });
+
+    describe("colormap range resolution", () => {
+        const withRanges = (): ColorHandler => {
+            const handler = new ColorHandler();
+            handler.setFeaturesForType(7, [
+                { key: "volume", min: 2, max: 20 },
+                { key: "height" },
+            ]);
+            return handler;
+        };
+
+        test("the spec's own min and max win", () => {
+            const handler = withRanges();
+            registered(handler.setColormapForType(7, spec({ min: 0, max: 1 })));
+
+            const info = handler.getColormapInfoForType(7);
+            expect([info?.min, info?.max]).toEqual([0, 1]);
+        });
+
+        test("without them, the feature's own range is used", () => {
+            const handler = withRanges();
+            registered(
+                handler.setColormapForType(7, {
+                    name: "viridis",
+                    featureKey: "volume",
+                })
+            );
+
+            const info = handler.getColormapInfoForType(7);
+            expect([info?.min, info?.max]).toEqual([2, 20]);
+        });
+
+        test("with neither, it warns and falls back to 0..1", () => {
+            const handler = withRanges();
+            const warn = warnSpy();
+
+            registered(
+                handler.setColormapForType(7, {
+                    name: "viridis",
+                    featureKey: "height",
+                })
+            );
+
+            const info = handler.getColormapInfoForType(7);
+            expect([info?.min, info?.max]).toEqual([0, 1]);
+            expect(warn).toHaveBeenCalledTimes(1);
+            expect(warn.mock.calls[0][0]).toContain("no min/max");
+
+            warn.mockRestore();
+        });
+    });
+
+    describe("nanColor", () => {
+        test("it is written at LUT entry 0 so the shader needs no change", () => {
+            const handler = handlerWithFeatures(7);
+            registered(
+                handler.setColormapForType(7, spec({ nanColor: "#ff00ff" }))
+            );
+
+            const expected = new Color("#ff00ff");
+            const { lutAtlas } = handler.getLutAtlas();
+            expect(lutAtlas[0]).toBeCloseTo(expected.r, 5);
+            expect(lutAtlas[1]).toBeCloseTo(expected.g, 5);
+            expect(lutAtlas[2]).toBeCloseTo(expected.b, 5);
+            expect(lutAtlas[3]).toBe(1);
+            // the rest of the ramp is untouched
+            expect(lutAtlas[4]).not.toBeCloseTo(expected.r, 5);
+        });
+
+        test("without it, LUT entry 0 stays the bottom of the ramp", () => {
+            const handler = handlerWithFeatures(7);
+            registered(handler.setColormapForType(7, spec()));
+
+            const { lutAtlas } = handler.getLutAtlas();
+            const bottom = sampleColormap(spec(), 0);
+            expect(lutAtlas[0]).toBeCloseTo(bottom[0], 5);
+            expect(lutAtlas[1]).toBeCloseTo(bottom[1], 5);
+            expect(lutAtlas[2]).toBeCloseTo(bottom[2], 5);
+        });
+    });
+
     describe("VisGeometry.getInstanceFeature", () => {
         const solid: [number, number] = [0, 1];
         let visGeometry: VisGeometry;
 
         beforeEach(() => {
             visGeometry = new VisGeometry(jsLogger.OFF);
+            visGeometry.colorHandler.setFeaturesForType(7, FEATURES);
             visGeometry.colorHandler.setColormapForType(7, spec());
         });
 
@@ -309,6 +481,23 @@ describe("VisGeometry color-utils", () => {
 
         test("a missing feature index renders solid", () => {
             expect(featureFor([])).toEqual(solid);
+        });
+
+        test("NaN renders in nanColor when the colormap declares one", () => {
+            const vg = new VisGeometry(jsLogger.OFF);
+            vg.colorHandler.setFeaturesForType(7, FEATURES);
+            vg.colorHandler.setColormapForType(
+                7,
+                spec({ nanColor: "#ff00ff" })
+            );
+
+            // value 0 on the type's row, where nanColor sits in the LUT
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const result = (vg as any).getInstanceFeature(
+                7,
+                agentWithFeatures([NaN])
+            );
+            expect(result).toEqual([0, 2]);
         });
 
         test("a type with no colormap renders solid", () => {

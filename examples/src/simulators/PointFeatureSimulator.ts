@@ -101,16 +101,28 @@ export default class PointFeatureSimulator implements IClientSimulatorImpl {
                 name: `point${i}`,
                 geometry: {
                     displayType: undefined as unknown as never,
-                    featureNames: ["distance", "oscillation"],
+                    features: [
+                        {
+                            key: "distance",
+                            name: "Distance from center",
+                            unit: "um",
+                            min: 0,
+                            max: 8,
+                        },
+                        {
+                            key: "oscillation",
+                            name: "Oscillation",
+                            min: -1,
+                            max: 1,
+                        },
+                    ],
                 },
             };
             if (i === 0) {
                 // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
                 entry.geometry!.colormap = {
                     name: "viridis",
-                    featureIndex: 0,
-                    min: 0,
-                    max: 8,
+                    featureKey: "distance",
                 };
             }
             typeMapping[i] = entry;

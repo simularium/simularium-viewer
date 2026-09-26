@@ -19,36 +19,36 @@ const BUILT_IN_COLORMAPS: ColormapName[] = [
 const PREVIEW_STOPS: Record<ColormapName, Array<[number, number, number]>> = {
     viridis: [
         [0.267, 0.005, 0.329],
-        [0.282, 0.140, 0.458],
-        [0.254, 0.265, 0.530],
+        [0.282, 0.14, 0.458],
+        [0.254, 0.265, 0.53],
         [0.207, 0.372, 0.553],
         [0.164, 0.471, 0.558],
         [0.128, 0.567, 0.551],
         [0.135, 0.659, 0.518],
         [0.267, 0.749, 0.441],
         [0.478, 0.821, 0.318],
-        [0.741, 0.873, 0.150],
+        [0.741, 0.873, 0.15],
         [0.993, 0.906, 0.144],
     ],
     plasma: [
-        [0.050, 0.030, 0.528],
+        [0.05, 0.03, 0.528],
         [0.294, 0.014, 0.631],
         [0.471, 0.018, 0.659],
         [0.624, 0.097, 0.622],
         [0.751, 0.196, 0.534],
         [0.855, 0.305, 0.428],
-        [0.937, 0.420, 0.327],
+        [0.937, 0.42, 0.327],
         [0.989, 0.547, 0.236],
         [0.993, 0.692, 0.166],
         [0.949, 0.841, 0.184],
-        [0.940, 0.975, 0.131],
+        [0.94, 0.975, 0.131],
     ],
     magma: [
-        [0.001, 0.000, 0.014],
+        [0.001, 0.0, 0.014],
         [0.071, 0.057, 0.207],
         [0.197, 0.066, 0.396],
-        [0.346, 0.078, 0.470],
-        [0.484, 0.117, 0.500],
+        [0.346, 0.078, 0.47],
+        [0.484, 0.117, 0.5],
         [0.633, 0.156, 0.494],
         [0.788, 0.196, 0.439],
         [0.916, 0.293, 0.357],
@@ -57,30 +57,30 @@ const PREVIEW_STOPS: Record<ColormapName, Array<[number, number, number]>> = {
         [0.987, 0.991, 0.749],
     ],
     inferno: [
-        [0.001, 0.000, 0.014],
+        [0.001, 0.0, 0.014],
         [0.116, 0.045, 0.255],
         [0.282, 0.062, 0.421],
-        [0.450, 0.118, 0.422],
+        [0.45, 0.118, 0.422],
         [0.612, 0.176, 0.378],
         [0.768, 0.245, 0.301],
-        [0.890, 0.350, 0.198],
+        [0.89, 0.35, 0.198],
         [0.971, 0.491, 0.083],
         [0.988, 0.652, 0.213],
         [0.954, 0.831, 0.379],
         [0.988, 0.998, 0.645],
     ],
     turbo: [
-        [0.190, 0.072, 0.231],
+        [0.19, 0.072, 0.231],
         [0.275, 0.408, 0.851],
         [0.166, 0.703, 0.916],
         [0.247, 0.913, 0.633],
         [0.621, 0.991, 0.349],
-        [0.927, 0.959, 0.290],
+        [0.927, 0.959, 0.29],
         [0.999, 0.815, 0.211],
         [0.978, 0.561, 0.146],
-        [0.886, 0.300, 0.075],
+        [0.886, 0.3, 0.075],
         [0.706, 0.083, 0.007],
-        [0.480, 0.016, 0.011],
+        [0.48, 0.016, 0.011],
     ],
     gray: [
         [0, 0, 0],
@@ -105,13 +105,11 @@ export interface ColormapTypeBinding {
     typeId: number;
     /** human-readable label, e.g. type name */
     label: string;
-    /** name of the feature being colormapped */
-    featureName: string;
-    /** index into agentData.features */
-    featureIndex: number;
-    /** value range mapped across the colormap */
-    min: number;
-    max: number;
+    /** key of the FeatureSpec on this type to color by */
+    featureKey: string;
+    /** value range mapped across the colormap; omit to use the feature's own */
+    min?: number;
+    max?: number;
     /** initial colormap (or null = solid) */
     initialColormap: ColormapName | null;
 }
@@ -150,7 +148,7 @@ class ColormapControls extends React.Component<Props, State> {
             next.set(binding.typeId, name);
             const spec: ColormapSpec = {
                 name,
-                featureIndex: binding.featureIndex,
+                featureKey: binding.featureKey,
                 min: binding.min,
                 max: binding.max,
             };
@@ -176,8 +174,7 @@ class ColormapControls extends React.Component<Props, State> {
                     Colormaps
                 </div>
                 {bindings.map((b) => {
-                    const current =
-                        this.state.selection.get(b.typeId) ?? null;
+                    const current = this.state.selection.get(b.typeId) ?? null;
                     return (
                         <div
                             key={b.typeId}
@@ -196,7 +193,10 @@ class ColormapControls extends React.Component<Props, State> {
                             >
                                 <div>{b.label}</div>
                                 <div style={{ opacity: 0.7 }}>
-                                    feature: {b.featureName} [{b.min}–{b.max}]
+                                    feature: {b.featureKey}
+                                    {b.min !== undefined && b.max !== undefined
+                                        ? ` [${b.min}–${b.max}]`
+                                        : " [from the feature]"}
                                 </div>
                             </div>
                             <select

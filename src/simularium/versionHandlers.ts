@@ -1,4 +1,4 @@
-import { mapValues } from "lodash";
+import { mapValues, omit } from "lodash";
 import * as si from "si-prefix";
 
 import { DEFAULT_CAMERA_SPEC_PERSPECTIVE } from "../constants.js";
@@ -6,6 +6,7 @@ import { FrontEndError, ErrorLevel } from "./FrontEndError.js";
 import {
     AgentDisplayDataWithGeometry,
     ColormapSpec,
+    FeatureSpec,
     TrajectoryFileInfo,
     TrajectoryFileInfoAny,
     TrajectoryFileInfoV1,
@@ -17,8 +18,10 @@ export interface AgentTypeVisDataPreProcessing {
     displayType?: GeometryDisplayType;
     url?: string;
     color?: string;
-    featureNames?: string[];
+    features?: FeatureSpec[];
     colormap?: ColormapSpec;
+    /** Dropped with a warning: superseded by `features` before v4 shipped. */
+    featureNames?: string[];
 }
 
 export interface AgentDisplayDataPreProcessing {
@@ -95,12 +98,19 @@ export const sanitizeAgentMapGeometryData = (
                     displayType = GeometryDisplayType.SPHERE;
                 }
 
+                if (value.geometry.featureNames) {
+                    console.warn(
+                        `typeMapping[${key}].geometry.featureNames is no longer ` +
+                            `read; use features: [{ key, name, unit, min, max }]. ` +
+                            `Dropping it.`
+                    );
+                }
                 geometry = {
-                    ...value.geometry,
+                    ...omit(value.geometry, "featureNames"),
                     displayType,
                     url,
                     color: value.geometry.color || "",
-                    featureNames: value.geometry.featureNames,
+                    features: value.geometry.features,
                     colormap: value.geometry.colormap,
                 };
             } else {

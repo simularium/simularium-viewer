@@ -6,7 +6,7 @@ import {
     updateTrajectoryFileInfoFormat,
 } from "../simularium/versionHandlers.js";
 import { GeometryDisplayType } from "../visGeometry/types.js";
-import { ColormapSpec } from "../simularium/types.js";
+import { ColormapSpec, FeatureSpec } from "../simularium/types.js";
 
 const invalidVersionData = {
     connId: "7496831076a233f0-2c337fed-4493-ad92-79f194744174ba05635426fd",
@@ -197,10 +197,15 @@ const latestData = {
 
 const actinColormap: ColormapSpec = {
     name: "viridis",
-    featureIndex: 0,
+    featureKey: "volume",
     min: 0,
     max: 10,
 };
+
+const actinFeatures: FeatureSpec[] = [
+    { key: "volume", name: "Volume", unit: "um^3", min: 0, max: 10 },
+    { key: "height", type: "continuous" },
+];
 
 const typeMappingWithFeatures = {
     "0": {
@@ -209,7 +214,7 @@ const typeMappingWithFeatures = {
             displayType: GeometryDisplayType.SPHERE,
             color: "",
             url: "",
-            featureNames: ["volume", "height"],
+            features: actinFeatures,
             colormap: actinColormap,
         },
     },
@@ -292,19 +297,39 @@ describe("Version handlers", () => {
             sanitizeAgentMapGeometryData(typeMappingMissingUrl, onError);
             expect(message).toContain("Geometry will default to spheres");
         });
-        test("it passes v4 featureNames and colormap through untouched", () => {
+        test("it passes v4 features and colormap through untouched", () => {
             const result = sanitizeAgentMapGeometryData(
                 typeMappingWithFeatures
             );
             expect(result).toEqual(typeMappingWithFeatures);
-            expect(result[0].geometry.featureNames).toEqual([
-                "volume",
-                "height",
-            ]);
+            expect(result[0].geometry.features).toEqual(actinFeatures);
             expect(result[0].geometry.colormap).toEqual(actinColormap);
             // a type with no features is left without them
-            expect(result[1].geometry.featureNames).toBeUndefined();
+            expect(result[1].geometry.features).toBeUndefined();
             expect(result[1].geometry.colormap).toBeUndefined();
+        });
+        test("it drops featureNames with a warning", () => {
+            const warn = vi
+                .spyOn(console, "warn")
+                .mockImplementation(() => undefined);
+            const result = sanitizeAgentMapGeometryData({
+                "0": {
+                    name: "Actin",
+                    geometry: {
+                        displayType: GeometryDisplayType.SPHERE,
+                        color: "",
+                        url: "",
+                        featureNames: ["volume", "height"],
+                    },
+                },
+            });
+
+            expect(warn).toHaveBeenCalledTimes(1);
+            expect(warn.mock.calls[0][0]).toContain("featureNames");
+            expect(result[0].geometry).not.toHaveProperty("featureNames");
+            expect(result[0].geometry.features).toBeUndefined();
+
+            warn.mockRestore();
         });
     });
     describe("updateTrajectoryFileInfoFormat", () => {

@@ -1,12 +1,22 @@
 import { map, round, isEqual } from "lodash";
+import jsLogger from "js-logger";
 import { Color } from "three";
 import { AgentColorInfo } from "./types.js";
-import { ColormapSpec } from "../simularium/types.js";
+import { ColormapSpec, FeatureSpec } from "../simularium/types.js";
 import {
     COLORMAP_LUT_FLOATS,
     COLORMAP_LUT_SIZE,
     buildColormapLut,
 } from "./Colormaps.js";
+
+// Shares the level VisGeometry sets on this named logger.
+const logger = jsLogger.get("visgeometry");
+
+/**
+ * Range used when neither the colormap nor the feature declares one.
+ * Auto-ranging from the data arrives with V5.
+ */
+const DEFAULT_FEATURE_RANGE: [number, number] = [0, 1];
 
 export function convertColorStringToNumber(color: number | string): number {
     if (typeof color !== "string") {
@@ -38,9 +48,12 @@ export const checkHexColor = (color: string): string => {
 export interface ColormapTypeState {
     spec: ColormapSpec;
     lutRow: number;
+    /** `spec.featureKey` resolved against the type's FeatureSpec list */
     featureIndex: number;
     min: number;
     max: number;
+    /** resolved from `spec.nanColor`; null means render NaN as solid */
+    nanColor: Color | null;
 }
 
 class ColorHandler {
@@ -51,6 +64,12 @@ class ColorHandler {
      * Types not in this map render via the solid-color path.
      */
     private agentTypeToColormap: Map<number, ColormapTypeState>;
+    /**
+     * agentType -> the features its agents carry, in record order. Declared on
+     * the type mapping; needed to resolve a colormap's featureKey to the index
+     * into `agentData.features`.
+     */
+    private agentTypeToFeatures: Map<number, FeatureSpec[]>;
     /**
      * 2D LUT atlas (rows of 256 RGBA entries) packed into a Float32Array.
      * Length = lutAtlasRows * COLORMAP_LUT_FLOATS.
@@ -69,6 +88,7 @@ class ColorHandler {
         // so that typescript doesn't complain
         this.colorsData = new Float32Array(0);
         this.agentTypeToColormap = new Map<number, ColormapTypeState>();
+        this.agentTypeToFeatures = new Map<number, FeatureSpec[]>();
         this.lutAtlas = new Float32Array(0);
         this.lutAtlasRows = 0;
         this.freeLutRows = [];
@@ -242,19 +262,101 @@ class ColorHandler {
     }
 
     /**
+     * Declare the features agents of this type carry, in record order. Read
+     * from the type mapping, and what `setColormapForType` resolves a
+     * `featureKey` against.
+     */
+    public setFeaturesForType(
+        agentType: number,
+        features: FeatureSpec[]
+    ): void {
+        this.agentTypeToFeatures.set(agentType, features);
+    }
+
+    /** The features declared for a type, or an empty list if it declared none. */
+    public getFeaturesForType(agentType: number): FeatureSpec[] {
+        return this.agentTypeToFeatures.get(agentType) ?? [];
+    }
+
+    /**
+     * Index into `agentData.features` for a feature key on this type, or -1 if
+     * the type does not declare that key.
+     */
+    public resolveFeatureIndex(agentType: number, featureKey: string): number {
+        return this.getFeaturesForType(agentType).findIndex(
+            (feature) => feature.key === featureKey
+        );
+    }
+
+    /**
+     * Resolve the display range for a colormap: the spec's own bounds first,
+     * then the feature's suggested bounds, then a default. Auto-ranging from
+     * the data arrives with V5.
+     */
+    private resolveRange(
+        agentType: number,
+        spec: ColormapSpec,
+        featureIndex: number
+    ): [number, number] {
+        const feature = this.getFeaturesForType(agentType)[featureIndex];
+        const min = spec.min ?? feature?.min;
+        const max = spec.max ?? feature?.max;
+        if (min === undefined || max === undefined) {
+            logger.warn(
+                `Colormap for agent type ${agentType} on feature "${spec.featureKey}" ` +
+                    `has no min/max, and the feature declares none. Using ` +
+                    `[${DEFAULT_FEATURE_RANGE[0]}, ${DEFAULT_FEATURE_RANGE[1]}].`
+            );
+            return DEFAULT_FEATURE_RANGE;
+        }
+        return [min, max];
+    }
+
+    /**
      * Register or replace a colormap for an agent type. When a type has a
-     * colormap, instances of that type render via colormap lookup using
-     * `agentData.features[spec.featureIndex]` normalized into `[spec.min,
-     * spec.max]`.
+     * colormap, instances of that type render via colormap lookup using the
+     * feature named by `spec.featureKey`, normalized into the resolved range.
      *
      * Returns the row in the LUT atlas where this colormap was placed, plus
      * the current atlas contents so the caller can rebuild the GPU texture.
+     * Returns null, having warned and changed nothing, when the type does not
+     * declare `spec.featureKey`.
      */
     public setColormapForType(
         agentType: number,
         spec: ColormapSpec
-    ): { lutAtlas: Float32Array; lutAtlasRows: number; lutRow: number } {
+    ): {
+        lutAtlas: Float32Array;
+        lutAtlasRows: number;
+        lutRow: number;
+    } | null {
+        const featureIndex = this.resolveFeatureIndex(
+            agentType,
+            spec.featureKey
+        );
+        if (featureIndex === -1) {
+            const declared = this.getFeaturesForType(agentType)
+                .map((feature) => feature.key)
+                .join(", ");
+            logger.warn(
+                `Agent type ${agentType} does not declare a feature ` +
+                    `"${spec.featureKey}", so no colormap was registered for it. ` +
+                    `It declares: [${declared}].`
+            );
+            return null;
+        }
+        const [min, max] = this.resolveRange(agentType, spec, featureIndex);
+        const nanColor = spec.nanColor ? new Color(spec.nanColor) : null;
         const lut = buildColormapLut(spec);
+        if (nanColor) {
+            // The shader reads LUT index 0 for a feature value of 0, and
+            // getInstanceFeature sends exactly 0 for a NaN value when a
+            // nanColor is set. Overwriting entry 0 keeps the shader unchanged.
+            lut[0] = nanColor.r;
+            lut[1] = nanColor.g;
+            lut[2] = nanColor.b;
+            lut[3] = 1.0;
+        }
         const existing = this.agentTypeToColormap.get(agentType);
         const reusableRow = existing ? existing.lutRow : this.freeLutRows.pop();
         let lutRow: number;
@@ -273,9 +375,10 @@ class ColorHandler {
         this.agentTypeToColormap.set(agentType, {
             spec,
             lutRow,
-            featureIndex: spec.featureIndex,
-            min: spec.min,
-            max: spec.max,
+            featureIndex,
+            min,
+            max,
+            nanColor,
         });
         return {
             lutAtlas: this.lutAtlas,

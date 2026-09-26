@@ -77,6 +77,29 @@ export type ColormapName =
 
 export type RgbStop = [number, number, number]; // each component in [0,1]
 
+/** How a feature's values should be read. */
+export type FeatureType = "continuous" | "discrete" | "categorical";
+
+/**
+ * Describes one entry of `agentData.features` for an agent type. A type lists
+ * only the features its agents carry, in the order they appear in the record.
+ * Coloring across types resolves by `key`, so the same quantity must use the
+ * same key on every type that carries it.
+ */
+export interface FeatureSpec {
+    /** stable identifier, unique within the type */
+    key: string;
+    /** display name; defaults to `key` */
+    name?: string;
+    unit?: string;
+    type?: FeatureType;
+    /** for a categorical feature: value i means categories[i] */
+    categories?: string[];
+    /** suggested display range; absent means the viewer picks one */
+    min?: number;
+    max?: number;
+}
+
 /**
  * Per-agent-type colormap. When present on an AgentTypeVisData,
  * the viewer renders agents of that type using their feature value
@@ -87,20 +110,24 @@ export interface ColormapSpec {
     name?: ColormapName;
     /** explicit RGB stops (each in [0,1]); overrides `name` */
     stops?: RgbStop[];
-    /** which entry of agentData.features to sample (default 0) */
-    featureIndex: number;
-    /** value mapped to colormap position 0.0 */
-    min: number;
-    /** value mapped to colormap position 1.0 */
-    max: number;
+    /** key of the FeatureSpec on this type to color by */
+    featureKey: string;
+    /** value mapped to colormap position 0.0; absent falls back to the
+     * feature's own min, then to a default range */
+    min?: number;
+    /** value mapped to colormap position 1.0; see `min` */
+    max?: number;
+    /** color for an agent whose feature value is NaN ("not applicable");
+     * absent means the agent renders in the type's solid color */
+    nanColor?: string;
 }
 
 export interface AgentTypeVisData {
     displayType: GeometryDisplayType;
     url: string;
     color: string;
-    /** optional human-readable labels for each entry of agentData.features */
-    featureNames?: string[];
+    /** the features agents of this type carry, in record order */
+    features?: FeatureSpec[];
     /** if set, agents of this type are rendered via colormap lookup */
     colormap?: ColormapSpec;
 }
