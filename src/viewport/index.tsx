@@ -229,20 +229,37 @@ class Viewport extends React.Component<
                 console.log("error parsing 'typeMapping' data", e);
             }
         }
-        const uiDisplayData = this.selectionInterface.getUIDisplayData();
         onTrajectoryFileInfoChanged(trajectoryFileInfo);
-        this.visGeometry.colorHandler.resetDefaultColorsData(agentColors);
+        this.assignAgentColorsFromPalette(agentColors);
 
+        onUIDisplayDataChanged(this.selectionInterface.getUIDisplayData());
+    }
+
+    /**
+     * Make `agentColors` the palette and assign a color from it to every agent
+     * type currently in the selection interface. Any color the user has already
+     * applied that is not in the palette is appended by setInitialAgentColors,
+     * which is why the grown list is what gets uploaded.
+     *
+     * This has to run whenever the palette is replaced, not only at load: the
+     * color ids held per agent type index into the palette, so leaving them in
+     * place across a shorter palette points them at the wrong colors.
+     */
+    private assignAgentColorsFromPalette(
+        agentColors: (string | number)[]
+    ): void {
+        this.visGeometry.colorHandler.resetDefaultColorsData(agentColors);
         const updatedColors = this.selectionInterface.setInitialAgentColors(
-            uiDisplayData,
+            this.selectionInterface.getUIDisplayData(),
             agentColors,
             this.visGeometry.applyColorToAgents.bind(this.visGeometry)
         );
-        if (!isEqual(updatedColors, agentColors)) {
-            this.visGeometry.createMaterials(updatedColors);
-        }
-
-        onUIDisplayDataChanged(this.selectionInterface.getUIDisplayData());
+        // updatedColors is agentColors plus any user colors that were not
+        // already in it, in the order the handler appended them, so this is
+        // the palette the ids just assigned index into. Unconditional because
+        // a trajectory with no agent types yields no assignments at all, and
+        // then nothing else uploads the palette.
+        this.visGeometry.createMaterials(updatedColors);
     }
 
     public componentDidMount(): void {
@@ -379,7 +396,10 @@ class Viewport extends React.Component<
             this.visGeometry.setBackgroundColor(backgroundColor);
         }
         if (agentColors && !isEqual(agentColors, prevProps.agentColors)) {
-            this.visGeometry.createMaterials(agentColors);
+            this.assignAgentColorsFromPalette(agentColors);
+            this.props.onUIDisplayDataChanged(
+                this.selectionInterface.getUIDisplayData()
+            );
         }
         if (prevProps.height !== height || prevProps.width !== width) {
             this.visGeometry.resize(width, height);

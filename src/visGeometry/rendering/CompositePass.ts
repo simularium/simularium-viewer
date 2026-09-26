@@ -228,14 +228,21 @@ class CompositePass {
 
     // colorsData is a Float32Array of rgba
     public updateColors(numColors: number, colorsData: Float32Array): void {
-        this.pass.material.uniforms.colorsBuffer.value = new DataTexture(
+        const uniform = this.pass.material.uniforms.colorsBuffer;
+        // three.js does not free a texture's GPU memory until dispose() is
+        // called, so hold on to the outgoing one and release it after the
+        // replacement is in place.
+        const previous: DataTexture | null = uniform.value;
+        const texture = new DataTexture(
             colorsData,
             numColors,
             1,
             RGBAFormat,
             FloatType
         );
-        this.pass.material.uniforms.colorsBuffer.value.needsUpdate = true;
+        texture.needsUpdate = true;
+        uniform.value = texture;
+        previous?.dispose();
     }
 
     public setBgHueOffset(value: number): void {

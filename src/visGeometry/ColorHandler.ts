@@ -1,6 +1,15 @@
 import { map, round, isEqual } from "lodash";
+import jsLogger from "js-logger";
 import { Color } from "three";
 import { AgentColorInfo } from "./types.js";
+
+// Shares the level VisGeometry sets on this named logger.
+const logger = jsLogger.get("visgeometry");
+
+export interface ColorArrayAndCount {
+    colorArray: Float32Array;
+    numberOfColors: number;
+}
 
 export function convertColorStringToNumber(color: number | string): number {
     if (typeof color !== "string") {
@@ -27,12 +36,15 @@ export const checkHexColor = (color: string): string => {
 class ColorHandler {
     public agentTypeToColorId: Map<number, number>;
     private colorsData: Float32Array;
+    /** agent types already reported as unmapped, so we warn once each */
+    private warnedUnknownTypes: Set<number>;
 
     constructor() {
         this.agentTypeToColorId = new Map<number, number>();
         // will be set by makeColorDataArray, but need to initialize
         // so that typescript doesn't complain
         this.colorsData = new Float32Array(0);
+        this.warnedUnknownTypes = new Set<number>();
     }
 
     private get numberOfColors(): number {
@@ -96,10 +108,18 @@ class ColorHandler {
     private getColorIdForAgentType(typeId: number): number {
         const index = this.agentTypeToColorId.get(typeId);
         if (index === undefined) {
+            // Not an error the user can act on, but it means this type will
+            // render in the fallback color rather than an assigned one, so
+            // say so once instead of silently.
+            if (!this.warnedUnknownTypes.has(typeId)) {
+                this.warnedUnknownTypes.add(typeId);
+                logger.warn(
+                    `No color assigned to agent type ${typeId}; using the first color in the palette.`
+                );
+            }
             return -1;
         }
-        const colorId = index % this.numberOfColors;
-        return colorId;
+        return index;
     }
 
     /**
@@ -111,11 +131,16 @@ class ColorHandler {
     }
 
     private getColorById(colorId: number): Color {
-        if (colorId < 0) {
+        if (colorId >= this.numberOfColors) {
+            // Wrapping this by modulo returned a real but wrong color and hid
+            // the mismatch. Fall back to the first color and say so.
+            logger.warn(
+                `Color id ${colorId} is out of range for a palette of ${this.numberOfColors}; using the first color.`
+            );
             colorId = 0;
         }
-        if (colorId >= this.numberOfColors) {
-            colorId = colorId % this.numberOfColors;
+        if (colorId < 0) {
+            colorId = 0;
         }
 
         return new Color(
@@ -156,11 +181,33 @@ class ColorHandler {
         return this.addNewColor(color);
     }
 
-    public updateColorArray(colors: (number | string)[]): {
-        colorArray: Float32Array;
-        numberOfColors: number;
-    } {
+    /**
+     * Called after the palette has been replaced. An agent type still mapped to
+     * a color id past the end of the new palette would otherwise be looked up
+     * by modulo and render a real but wrong color, so the whole mapping is
+     * dropped; the caller is expected to re-run its initial color assignment
+     * against the new palette.
+     */
+    private dropColorIdsPastPalette(): void {
+        const stale = [...this.agentTypeToColorId.entries()].filter(
+            ([, colorId]) => colorId >= this.numberOfColors
+        );
+        if (stale.length === 0) {
+            return;
+        }
+        logger.warn(
+            `Agent types [${stale
+                .map(([typeId]) => typeId)
+                .join(", ")}] were mapped past the end of the new ` +
+                `${this.numberOfColors}-color palette. Clearing the color mapping; ` +
+                `colors must be assigned again.`
+        );
+        this.clearColorMapping();
+    }
+
+    public updateColorArray(colors: (number | string)[]): ColorArrayAndCount {
         this.colorsData = this.makeColorDataArray(colors);
+        this.dropColorIdsPastPalette();
         return {
             colorArray: this.colorsData,
             numberOfColors: this.numberOfColors,
@@ -169,12 +216,13 @@ class ColorHandler {
 
     public clearColorMapping(): void {
         this.agentTypeToColorId.clear();
+        this.warnedUnknownTypes.clear();
     }
 
     public setColorForAgentTypes(
         agentTypes: number[],
         color: string | number
-    ): { colorArray: Float32Array; numberOfColors: number } {
+    ): ColorArrayAndCount {
         const colorString = convertColorNumberToString(color);
         const colorId = this.getColorId(colorString);
         /**
@@ -184,6 +232,7 @@ class ColorHandler {
          */
         agentTypes.forEach((id) => {
             this.setColorForAgentType(id, colorId);
+            this.warnedUnknownTypes.delete(id);
         });
         return {
             colorArray: this.colorsData,

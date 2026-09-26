@@ -72,7 +72,7 @@ import {
     getNextAgentOffset,
     nullCachedFrame,
 } from "../util.js";
-import ColorHandler from "./ColorHandler.js";
+import ColorHandler, { ColorArrayAndCount } from "./ColorHandler.js";
 
 const MAX_PATH_LEN = 32;
 const MAX_MESHES = 100000;
@@ -1153,16 +1153,24 @@ class VisGeometry {
     }
 
     public applyColorToAgents(colorAssignments: ColorAssignment[]): void {
+        // Record every assignment first, then upload the resulting palette
+        // once. Uploading inside the loop allocated (and, before the fix in
+        // CompositePass.updateColors, leaked) one GPU texture per assignment,
+        // and Viewport.changeAgentsColor re-applies the whole agent tree on
+        // any single color change.
+        let newColorData: ColorArrayAndCount | undefined;
         colorAssignments.forEach((color) => {
-            const newColorData = this.colorHandler.setColorForAgentTypes(
+            newColorData = this.colorHandler.setColorForAgentTypes(
                 color.agentIds,
                 color.color
             );
+        });
+        if (newColorData) {
             this.renderer.updateColors(
                 newColorData.numberOfColors,
                 newColorData.colorArray
             );
-        });
+        }
         this.updateScene(this.currentSceneData);
     }
 
