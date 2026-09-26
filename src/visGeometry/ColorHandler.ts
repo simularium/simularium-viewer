@@ -57,6 +57,11 @@ class ColorHandler {
      */
     private lutAtlas: Float32Array;
     private lutAtlasRows: number;
+    /**
+     * Rows released by clearColormapForType, reused before the atlas grows.
+     * Without this, a clear/set cycle on the same type adds a row every time.
+     */
+    private freeLutRows: number[];
 
     constructor() {
         this.agentTypeToColorId = new Map<number, number>();
@@ -66,6 +71,7 @@ class ColorHandler {
         this.agentTypeToColormap = new Map<number, ColormapTypeState>();
         this.lutAtlas = new Float32Array(0);
         this.lutAtlasRows = 0;
+        this.freeLutRows = [];
     }
 
     private get numberOfColors(): number {
@@ -250,9 +256,10 @@ class ColorHandler {
     ): { lutAtlas: Float32Array; lutAtlasRows: number; lutRow: number } {
         const lut = buildColormapLut(spec);
         const existing = this.agentTypeToColormap.get(agentType);
+        const reusableRow = existing ? existing.lutRow : this.freeLutRows.pop();
         let lutRow: number;
-        if (existing) {
-            lutRow = existing.lutRow;
+        if (reusableRow !== undefined) {
+            lutRow = reusableRow;
             this.lutAtlas.set(lut, lutRow * COLORMAP_LUT_FLOATS);
         } else {
             lutRow = this.lutAtlasRows;
@@ -279,12 +286,26 @@ class ColorHandler {
 
     /**
      * Remove a type's colormap, reverting it to solid-color rendering.
-     * The type's LUT row is left in place (the row index remains valid for
-     * any other types that might share it in the future); only the per-type
-     * mapping is cleared.
+     *
+     * Rows are allocated one per type, so the row this type held is released
+     * for the next type that needs one; otherwise a clear/set cycle grows the
+     * atlas without bound. When the last colormap goes away the atlas is
+     * dropped entirely, which lets the composite pass skip its per-pixel
+     * position and normal reads again.
      */
     public clearColormapForType(agentType: number): void {
+        const existing = this.agentTypeToColormap.get(agentType);
+        if (!existing) {
+            return;
+        }
         this.agentTypeToColormap.delete(agentType);
+        if (this.agentTypeToColormap.size === 0) {
+            this.lutAtlas = new Float32Array(0);
+            this.lutAtlasRows = 0;
+            this.freeLutRows = [];
+            return;
+        }
+        this.freeLutRows.push(existing.lutRow);
     }
 
     /**
