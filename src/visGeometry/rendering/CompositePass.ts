@@ -171,17 +171,20 @@ class CompositePass {
                 // Per-instance colormap override:
                 // gPos.w encodes the LUT row: 1.0 means "solid", >= 2.0 means "row = gPos.w - 2.0".
                 // gNormal.w carries the normalized feature value in [0,1].
-                vec4 posSample = texture(posTex, texCoords);
-                vec4 normalSample = texture(normalTex, texCoords);
-                float lutRowEncoded = posSample.w;
-                if (lutRowEncoded >= 1.5 && colormapAtlasSize.y > 0.0) {
-                    int lutRow = int(lutRowEncoded - 2.0 + 0.5);
-                    float featureValue = clamp(normalSample.w, 0.0, 1.0);
-                    // Snap to the nearest LUT texel column. texelFetch + a
-                    // NearestFilter texture avoids float-linear-filter
-                    // portability issues across platforms.
-                    int u = int(floor(featureValue * (colormapAtlasSize.x - 1.0) + 0.5));
-                    col = texelFetch(colormapAtlas, ivec2(u, lutRow), 0);
+                // Both samples are inside the branches: a scene with no colormap
+                // reads neither texture, and a solid pixel in a colormapped
+                // scene reads only posTex.
+                if (colormapAtlasSize.y > 0.0) {
+                    float lutRowEncoded = texture(posTex, texCoords).w;
+                    if (lutRowEncoded >= 1.5) {
+                        int lutRow = int(lutRowEncoded - 2.0 + 0.5);
+                        float featureValue = clamp(texture(normalTex, texCoords).w, 0.0, 1.0);
+                        // Snap to the nearest LUT texel column. texelFetch + a
+                        // NearestFilter texture avoids float-linear-filter
+                        // portability issues across platforms.
+                        int u = int(floor(featureValue * (colormapAtlasSize.x - 1.0) + 0.5));
+                        col = texelFetch(colormapAtlas, ivec2(u, lutRow), 0);
+                    }
                 }
 
                 float eyeDepth = -col0.z;

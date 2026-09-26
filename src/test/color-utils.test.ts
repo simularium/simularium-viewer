@@ -11,6 +11,20 @@ import {
     COLORMAP_LUT_FLOATS,
 } from "../visGeometry/Colormaps.js";
 import { ColormapSpec } from "../simularium/types.js";
+import jsLogger from "js-logger";
+import VisGeometry from "../visGeometry/index.js";
+import { AgentData } from "../simularium/types.js";
+
+const spec = (over: Partial<ColormapSpec> = {}): ColormapSpec => ({
+    name: "viridis",
+    featureIndex: 0,
+    min: 0,
+    max: 10,
+    ...over,
+});
+
+const agentWithFeatures = (features: number[]): AgentData =>
+    ({ ...VisGeometry.getNullAgent(), type: 7, features } as AgentData);
 
 describe("VisGeometry color-utils", () => {
     describe("convertColorStringToNumber", () => {
@@ -202,6 +216,108 @@ describe("VisGeometry color-utils", () => {
             expect(atlas.lutWidth).toBe(COLORMAP_LUT_SIZE);
             expect(atlas.lutAtlasRows).toBe(1);
             expect(atlas.lutAtlas.length).toBe(COLORMAP_LUT_FLOATS);
+        });
+    });
+
+    describe("LUT atlas row reuse", () => {
+        test("set, clear, set on the same type keeps the atlas at one row", () => {
+            const handler = new ColorHandler();
+            for (let i = 0; i < 5; i++) {
+                handler.setColormapForType(7, spec());
+                expect(handler.getLutAtlas().lutAtlasRows).toBe(1);
+                handler.clearColormapForType(7);
+            }
+            handler.setColormapForType(7, spec());
+            expect(handler.getLutAtlas().lutAtlasRows).toBe(1);
+        });
+
+        test("a row released by one type is reused by the next", () => {
+            const handler = new ColorHandler();
+            handler.setColormapForType(1, spec());
+            handler.setColormapForType(2, spec({ name: "plasma" }));
+            expect(handler.getLutAtlas().lutAtlasRows).toBe(2);
+
+            handler.clearColormapForType(1);
+            const third = handler.setColormapForType(3, spec({ name: "gray" }));
+
+            expect(third.lutRow).toBe(0);
+            expect(third.lutAtlasRows).toBe(2);
+            // type 2 keeps the row it was given
+            expect(handler.getColormapInfoForType(2)?.lutRow).toBe(1);
+        });
+
+        test("clearing the last colormap drops the atlas entirely", () => {
+            const handler = new ColorHandler();
+            handler.setColormapForType(1, spec());
+            handler.setColormapForType(2, spec());
+
+            handler.clearColormapForType(1);
+            expect(handler.getLutAtlas().lutAtlasRows).toBe(2);
+
+            handler.clearColormapForType(2);
+            // rows back to 0 so the composite pass can skip its texture reads
+            expect(handler.getLutAtlas().lutAtlasRows).toBe(0);
+            expect(handler.getLutAtlas().lutAtlas.length).toBe(0);
+            expect(handler.hasAnyColormap()).toBe(false);
+        });
+
+        test("clearing a type that has no colormap is a no-op", () => {
+            const handler = new ColorHandler();
+            handler.setColormapForType(1, spec());
+            handler.clearColormapForType(99);
+            handler.clearColormapForType(99);
+
+            expect(handler.getLutAtlas().lutAtlasRows).toBe(1);
+            expect(handler.getColormapInfoForType(1)?.lutRow).toBe(0);
+        });
+    });
+
+    describe("VisGeometry.getInstanceFeature", () => {
+        const solid: [number, number] = [0, 1];
+        let visGeometry: VisGeometry;
+
+        beforeEach(() => {
+            visGeometry = new VisGeometry(jsLogger.OFF);
+            visGeometry.colorHandler.setColormapForType(7, spec());
+        });
+
+        const featureFor = (features: number[]): [number, number] =>
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            (visGeometry as any).getInstanceFeature(
+                7,
+                agentWithFeatures(features)
+            );
+
+        test("a finite value maps into the colormap row", () => {
+            // min 0, max 10, so 2.5 normalizes to 0.25; row 0 encodes as 2
+            expect(featureFor([2.5])).toEqual([0.25, 2]);
+        });
+
+        test("a value outside the range clamps without leaving the row", () => {
+            expect(featureFor([-5])).toEqual([0, 2]);
+            expect(featureFor([50])).toEqual([1, 2]);
+        });
+
+        test("NaN renders solid rather than reaching the shader", () => {
+            expect(featureFor([NaN])).toEqual(solid);
+        });
+
+        test("Infinity renders solid", () => {
+            expect(featureFor([Infinity])).toEqual(solid);
+            expect(featureFor([-Infinity])).toEqual(solid);
+        });
+
+        test("a missing feature index renders solid", () => {
+            expect(featureFor([])).toEqual(solid);
+        });
+
+        test("a type with no colormap renders solid", () => {
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const result = (visGeometry as any).getInstanceFeature(
+                99,
+                agentWithFeatures([2.5])
+            );
+            expect(result).toEqual(solid);
         });
     });
 });

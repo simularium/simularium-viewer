@@ -1512,7 +1512,14 @@ class VisGeometry {
     ): [number, number] {
         const cm = this.colorHandler.getColormapInfoForType(typeId);
         if (!cm) return [0, 1];
-        const v = agentData.features[cm.featureIndex] ?? 0;
+        const v = agentData.features[cm.featureIndex];
+        // NaN means "not applicable" and a missing index means this agent
+        // does not carry the feature at all. Neither can go to the shader:
+        // clamp(NaN) and the LUT index derived from it are undefined in GLSL.
+        // Fall back to solid mode so the agent renders in its type color.
+        // A `nanColor` option to render these distinctly comes with the schema
+        // order (V3).
+        if (!Number.isFinite(v)) return [0, 1];
         const range = cm.max - cm.min;
         const t = range !== 0 ? (v - cm.min) / range : 0;
         const clamped = Math.max(0, Math.min(1, t));
