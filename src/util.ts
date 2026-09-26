@@ -8,6 +8,10 @@ import {
 } from "./simularium/types.js";
 import { FrontEndError } from "./simularium/index.js";
 import VisGeometry from "./visGeometry/index.js";
+import { AGENT_HEADER_SIZE } from "./constants.js";
+
+const FRAME_DATA_SIZE = AGENT_OBJECT_KEYS.length;
+const N_SUBPOINTS_INDEX = AGENT_OBJECT_KEYS.indexOf("nSubPoints");
 
 export const compareTimes = (
     time1: number,
@@ -91,6 +95,58 @@ export const nullCachedFrame = (): CachedFrame => {
         size: -1,
     };
 };
+
+/**
+ * Convert a frame ArrayBuffer from a source with no per-agent features
+ * (spatial data version 1 / trajectory format version < 4) to the internal
+ * CachedFrame layout by injecting nFeatures=0 after each agent's subpoints.
+ * Frame layout in:  [frameNumber, time, agentCount, (agent fields, subpoints)*]
+ * Frame layout out: [frameNumber, time, agentCount, (agent fields, subpoints, 0)*]
+ *
+ * Only call this on frames that do not already carry features; it is not
+ * idempotent.
+ */
+export function injectEmptyFeatures(frameContents: ArrayBuffer): ArrayBuffer {
+    const src = new Float32Array(frameContents);
+    if (src.length < AGENT_HEADER_SIZE) {
+        return frameContents;
+    }
+    // The frame header is not all floats: frameNumber and agentCount are
+    // uint32 and only time is a float32 (see VisData.parseOneBinaryFrame).
+    // Read the count as an integer and copy the header as raw 32-bit words so
+    // that the integer fields survive the copy.
+    const srcWords = new Uint32Array(frameContents);
+    const agentCount = srcWords[2];
+    // Output is the same as input plus one extra float per agent.
+    const outLength = src.length + agentCount;
+    const out = new Float32Array(outLength);
+    const outWords = new Uint32Array(out.buffer);
+    for (let i = 0; i < AGENT_HEADER_SIZE; i++) {
+        outWords[i] = srcWords[i];
+    }
+
+    let readIndex = AGENT_HEADER_SIZE;
+    let writeIndex = AGENT_HEADER_SIZE;
+    for (let a = 0; a < agentCount; a++) {
+        // copy fixed fields
+        for (let i = 0; i < FRAME_DATA_SIZE; i++) {
+            out[writeIndex + i] = src[readIndex + i];
+        }
+        const nSubPoints = src[readIndex + N_SUBPOINTS_INDEX];
+        readIndex += FRAME_DATA_SIZE;
+        writeIndex += FRAME_DATA_SIZE;
+        // copy subpoints
+        for (let i = 0; i < nSubPoints; i++) {
+            out[writeIndex + i] = src[readIndex + i];
+        }
+        readIndex += nSubPoints;
+        writeIndex += nSubPoints;
+        // inject nFeatures=0
+        out[writeIndex] = 0;
+        writeIndex += 1;
+    }
+    return out.buffer;
+}
 
 export const getAgentDataFromBuffer = (
     view: Float32Array,

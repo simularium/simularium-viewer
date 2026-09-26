@@ -1,6 +1,6 @@
 import { noop } from "lodash";
 
-import { nullCachedFrame } from "../util.js";
+import { injectEmptyFeatures, nullCachedFrame } from "../util.js";
 
 import { VisDataMessage, CachedFrame } from "./types.js";
 import { parseVisDataMessage } from "./VisDataParse.js";
@@ -18,9 +18,10 @@ class VisData {
 
     public timeStepSize: number;
     /**
-     * Whether incoming JSON frames carry per-agent feature counts and floats
-     * (trajectory format version >= 4). When false, parseVisDataMessage will
-     * inject nFeatures=0 per agent into the internal CachedFrame layout.
+     * Whether incoming frames carry per-agent feature counts and floats
+     * (trajectory format version >= 4). When false, nFeatures=0 is injected
+     * per agent into the internal CachedFrame layout: by parseVisDataMessage
+     * for JSON frames, and by parseAgentsFromNetData for streamed binary ones.
      */
     public hasFeatures: boolean;
     public onError: (error: FrontEndError) => void;
@@ -190,6 +191,15 @@ class VisData {
             const dataStart = (2 + fileNameSize) * 4;
 
             msg = msg.slice(dataStart);
+
+            // Streamed frames arrive exactly as they are stored in the source
+            // file, so a pre-v4 trajectory has no nFeatures slot. Add it here
+            // so that everything in the cache is in the internal CachedFrame
+            // layout the frame walker expects. (Local files are transformed by
+            // the file reader instead, which knows the spatial data version.)
+            if (!this.hasFeatures) {
+                msg = injectEmptyFeatures(msg);
+            }
         }
 
         this.parseAgentsFromFrameData(msg);

@@ -6,6 +6,7 @@ import {
     updateTrajectoryFileInfoFormat,
 } from "../simularium/versionHandlers.js";
 import { GeometryDisplayType } from "../visGeometry/types.js";
+import { ColormapSpec } from "../simularium/types.js";
 
 const invalidVersionData = {
     connId: "7496831076a233f0-2c337fed-4493-ad92-79f194744174ba05635426fd",
@@ -184,6 +185,47 @@ const typeMappingMissingUrl = {
 const v3Data = {
     ...v2Data,
     typeMapping: typeMappingWithDefaultGeo,
+    version: 3,
+};
+
+// The latest format is version 4; updateTrajectoryFileInfoFormat rewrites
+// `version` to it, so every conversion test compares against this shape.
+const latestData = {
+    ...v3Data,
+    version: 4,
+};
+
+const actinColormap: ColormapSpec = {
+    name: "viridis",
+    featureIndex: 0,
+    min: 0,
+    max: 10,
+};
+
+const typeMappingWithFeatures = {
+    "0": {
+        name: "Actin",
+        geometry: {
+            displayType: GeometryDisplayType.SPHERE,
+            color: "",
+            url: "",
+            featureNames: ["volume", "height"],
+            colormap: actinColormap,
+        },
+    },
+    "1": {
+        name: "Budding vesicle",
+        geometry: {
+            displayType: GeometryDisplayType.SPHERE,
+            color: "",
+            url: "",
+        },
+    },
+};
+
+const v4Data = {
+    ...v2Data,
+    typeMapping: typeMappingWithFeatures,
     version: 4,
 };
 
@@ -250,6 +292,20 @@ describe("Version handlers", () => {
             sanitizeAgentMapGeometryData(typeMappingMissingUrl, onError);
             expect(message).toContain("Geometry will default to spheres");
         });
+        test("it passes v4 featureNames and colormap through untouched", () => {
+            const result = sanitizeAgentMapGeometryData(
+                typeMappingWithFeatures
+            );
+            expect(result).toEqual(typeMappingWithFeatures);
+            expect(result[0].geometry.featureNames).toEqual([
+                "volume",
+                "height",
+            ]);
+            expect(result[0].geometry.colormap).toEqual(actinColormap);
+            // a type with no features is left without them
+            expect(result[1].geometry.featureNames).toBeUndefined();
+            expect(result[1].geometry.colormap).toBeUndefined();
+        });
     });
     describe("updateTrajectoryFileInfoFormat", () => {
         test("it throws error if data has invalid version", () => {
@@ -259,20 +315,25 @@ describe("Version handlers", () => {
             };
             expect(conversion).toThrowError(RangeError);
         });
-        test("it returns v3(latest) data as is", () => {
-            const msg = v3Data;
+        test("it returns v4(latest) data as is", () => {
+            const msg = v4Data;
             const output = updateTrajectoryFileInfoFormat(msg);
-            expect(output).toEqual(v3Data);
+            expect(output).toEqual(v4Data);
         });
         test("it converts v1 data to latest format", () => {
             const msg = v1Data;
             const output = updateTrajectoryFileInfoFormat(msg);
-            expect(output).toEqual(v3Data);
+            expect(output).toEqual(latestData);
         });
         test("it converts v2 data to latest format", () => {
             const msg = v2Data;
             const output = updateTrajectoryFileInfoFormat(msg);
-            expect(output).toEqual(v3Data);
+            expect(output).toEqual(latestData);
+        });
+        test("it converts v3 data to latest format", () => {
+            const msg = v3Data;
+            const output = updateTrajectoryFileInfoFormat(msg);
+            expect(output).toEqual(latestData);
         });
     });
 });

@@ -105,7 +105,12 @@ function parseVisDataMessage(
                 );
             }
             for (let i = 0; i < nFeatures; i++) {
-                view[writeIndex + i] = visData[readIndex + i];
+                // JSON has no NaN literal, so "not applicable" is written as
+                // null. Float32Array would coerce null to 0, which reads as a
+                // real value at the bottom of a colormap, so map it to NaN
+                // here. Only feature values may be null; a null subpoint or
+                // agent field is still a data error.
+                view[writeIndex + i] = visData[readIndex + i] ?? NaN;
             }
             writeIndex += nFeatures;
             readIndex += nFeatures;

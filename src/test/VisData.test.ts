@@ -9,7 +9,85 @@ import {
     parseVisDataMessage,
 } from "../simularium/VisDataParse.js";
 import { AGENT_OBJECT_KEYS, CachedFrame } from "../simularium/types.js";
-import { nullCachedFrame } from "../util.js";
+import {
+    getAgentDataFromBuffer,
+    getNextAgentOffset,
+    nullCachedFrame,
+} from "../util.js";
+import { AGENT_HEADER_SIZE } from "../constants.js";
+
+/**
+ * Build one frame exactly as it sits in a binary file: the header is
+ * [uint32 frameNumber, float32 time, uint32 agentCount] and the agent
+ * records that follow are all float32.
+ */
+function makeBinaryFrame(
+    frameNumber: number,
+    time: number,
+    agentCount: number,
+    agentFloats: number[]
+): ArrayBuffer {
+    const buffer = new ArrayBuffer(
+        (AGENT_HEADER_SIZE + agentFloats.length) * 4
+    );
+    const words = new Uint32Array(buffer);
+    const floats = new Float32Array(buffer);
+    words[0] = frameNumber;
+    floats[1] = time;
+    words[2] = agentCount;
+    floats.set(agentFloats, AGENT_HEADER_SIZE);
+    return buffer;
+}
+
+/**
+ * Wrap a binary frame in the header a streamed data message carries:
+ * [float32 msgType, float32 fileNameByteLength, fileName bytes..., frame...]
+ */
+function makeStreamedBinaryFrame(
+    frame: ArrayBuffer,
+    fileName = "test.simularium"
+): ArrayBuffer {
+    const fileNameBytes = new TextEncoder().encode(fileName);
+    const headerFloats = 2 + Math.ceil(fileNameBytes.length / 4);
+    const buffer = new ArrayBuffer(headerFloats * 4 + frame.byteLength);
+    const floatView = new Float32Array(buffer);
+    floatView[0] = NetMessageEnum.ID_VIS_DATA_ARRIVE;
+    floatView[1] = fileNameBytes.length;
+    new Uint8Array(buffer, 2 * 4, fileNameBytes.length).set(fileNameBytes);
+    new Uint8Array(buffer, headerFloats * 4).set(new Uint8Array(frame));
+    return buffer;
+}
+
+/** Walk a cached frame the way VisGeometry does, and return every agent. */
+function walkAgents(frame: CachedFrame) {
+    const view = new Float32Array(frame.data);
+    const agents: ReturnType<typeof getAgentDataFromBuffer>[] = [];
+    let offset = AGENT_HEADER_SIZE;
+    while (offset < view.length) {
+        agents.push(getAgentDataFromBuffer(view, offset));
+        offset = getNextAgentOffset(view, offset);
+    }
+    return agents;
+}
+
+// Agent fields are visType, instanceId, type, x, y, z, xrot, yrot, zrot, cr,
+// nSubPoints, followed by that many subpoints.
+const agentNoSubPoints = [1000, 0, 7, 1, 2, 3, 0, 0, 0, 1, 0];
+const agentThreeSubPoints = [1001, 1, 8, 4, 5, 6, 0, 0, 0, 2, 3, 60, 61, 62];
+
+// Two agents as a pre-v4 source writes them, with no features section at all.
+// The second agent has subpoints so the walk has to skip over them.
+const legacyAgentFloats = [...agentNoSubPoints, ...agentThreeSubPoints];
+
+// The same two agents from a v4 source, which writes nFeatures itself.
+const featureAgentFloats = [
+    ...agentNoSubPoints,
+    2, // nFeatures
+    0.5,
+    1.5,
+    ...agentThreeSubPoints,
+    0, // nFeatures
+];
 
 // Sample data of a single agent of type '7'
 //  moving linearly from (0,0,0) to (5,5,5)
@@ -248,6 +326,60 @@ describe("VisData module", () => {
                 expect(visData.hasLocalCacheForTime(i * 5)).toBe(true);
                 visData.gotoNextFrame();
             }
+        });
+    });
+
+    describe("streamed binary frames", () => {
+        test("a pre-v4 frame gets an nFeatures slot so the walker reaches every agent", () => {
+            const visData = new VisData();
+            visData.hasFeatures = false;
+            visData.parseAgentsFromNetData(
+                makeStreamedBinaryFrame(
+                    makeBinaryFrame(0, 0, 2, legacyAgentFloats)
+                )
+            );
+
+            const frame = visData.currentFrameData;
+            expect(frame.agentCount).toBe(2);
+
+            const agents = walkAgents(frame);
+            expect(agents).toHaveLength(2);
+            expect(agents[0]).toMatchObject({
+                visType: 1000,
+                instanceId: 0,
+                type: 7,
+                nSubPoints: 0,
+                subpoints: [],
+                features: [],
+            });
+            expect(agents[1]).toMatchObject({
+                visType: 1001,
+                instanceId: 1,
+                type: 8,
+                nSubPoints: 3,
+                subpoints: [60, 61, 62],
+                features: [],
+            });
+        });
+
+        test("a v4 frame is cached unchanged and keeps its feature values", () => {
+            const visData = new VisData();
+            visData.hasFeatures = true;
+            const sourceFrame = makeBinaryFrame(0, 0, 2, featureAgentFloats);
+            visData.parseAgentsFromNetData(
+                makeStreamedBinaryFrame(sourceFrame)
+            );
+
+            const frame = visData.currentFrameData;
+            expect(frame.agentCount).toBe(2);
+            expect(new Uint8Array(frame.data)).toEqual(
+                new Uint8Array(sourceFrame)
+            );
+
+            const agents = walkAgents(frame);
+            expect(agents).toHaveLength(2);
+            expect(agents[0].features).toEqual([0.5, 1.5]);
+            expect(agents[1].features).toEqual([]);
         });
     });
 });

@@ -4,7 +4,9 @@ import {
     compareTimes,
     getAgentDataFromBuffer,
     getNextAgentOffset,
+    injectEmptyFeatures,
 } from "../util.js";
+import { AGENT_HEADER_SIZE } from "../constants.js";
 
 describe("util", () => {
     describe("compareTimes", () => {
@@ -267,6 +269,66 @@ describe("util", () => {
                     FrontEndError
                 );
             });
+        });
+    });
+
+    describe("injectEmptyFeatures", () => {
+        // A pre-v4 frame: header of [uint32 frameNumber, float32 time,
+        // uint32 agentCount] followed by float32 agent records.
+        // one agent with no subpoints, one with three
+        const agentFloats = [
+            ...[1000, 0, 7, 1, 2, 3, 0, 0, 0, 1, 0],
+            ...[1001, 1, 8, 4, 5, 6, 0, 0, 0, 2, 3, 60, 61, 62],
+        ];
+        const makeFrame = (agentCount: number): ArrayBuffer => {
+            const buffer = new ArrayBuffer(
+                (AGENT_HEADER_SIZE + agentFloats.length) * 4
+            );
+            new Uint32Array(buffer)[0] = 3; // frameNumber
+            new Float32Array(buffer)[1] = 1.5; // time
+            new Uint32Array(buffer)[2] = agentCount;
+            new Float32Array(buffer).set(agentFloats, AGENT_HEADER_SIZE);
+            return buffer;
+        };
+
+        test("it preserves the integer header fields", () => {
+            const out = injectEmptyFeatures(makeFrame(2));
+            expect(new Uint32Array(out)[0]).toBe(3);
+            expect(new Float32Array(out)[1]).toBe(1.5);
+            expect(new Uint32Array(out)[2]).toBe(2);
+        });
+
+        test("it adds one nFeatures slot per agent and keeps every agent walkable", () => {
+            const out = injectEmptyFeatures(makeFrame(2));
+            const view = new Float32Array(out);
+            // one extra float per agent
+            expect(view.length).toBe(
+                AGENT_HEADER_SIZE + agentFloats.length + 2
+            );
+
+            let offset = AGENT_HEADER_SIZE;
+            const first = getAgentDataFromBuffer(view, offset);
+            expect(first).toMatchObject({
+                visType: 1000,
+                subpoints: [],
+                features: [],
+            });
+
+            offset = getNextAgentOffset(view, offset);
+            const second = getAgentDataFromBuffer(view, offset);
+            expect(second).toMatchObject({
+                visType: 1001,
+                subpoints: [60, 61, 62],
+                features: [],
+            });
+
+            // the walk lands exactly on the end of the frame
+            expect(getNextAgentOffset(view, offset)).toBe(view.length);
+        });
+
+        test("it returns a frame shorter than a header untouched", () => {
+            const tiny = new ArrayBuffer(4);
+            expect(injectEmptyFeatures(tiny)).toBe(tiny);
         });
     });
 });
