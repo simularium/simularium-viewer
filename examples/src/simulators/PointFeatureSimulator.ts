@@ -10,7 +10,8 @@ import {
 
 /**
  * A small demo simulator that emits per-agent features so colormaps can be
- * tested. Each agent has 2 features:
+ * tested. Every 7th agent carries NaN for "oscillation" so the "not
+ * applicable" path is visible. Each agent has 2 features:
  *   0: distance from origin (changes via the random-walk position update)
  *   1: a smooth oscillation in [0,1] with a per-agent phase, so it varies
  *      gradually over time.
@@ -56,7 +57,12 @@ export default class PointFeatureSimulator implements IClientSimulatorImpl {
             const y = this.pointsData[ii * 3 + 1];
             const z = this.pointsData[ii * 3 + 2];
             const distance = Math.sqrt(x * x + y * y + z * z);
-            const oscillation = 0.5 + 0.5 * Math.sin(t + this.phase[ii]);
+            // Every 7th agent has no oscillation value. NaN is how "not
+            // applicable" is carried, and it is what exercises the nanColor /
+            // solid-color fallback; without it nothing in this demo is ever
+            // non-finite.
+            const oscillation =
+                ii % 7 === 0 ? NaN : 0.5 + 0.5 * Math.sin(t + this.phase[ii]);
 
             agentData.push(VisTypes.ID_VIS_TYPE_DEFAULT); // vis type
             agentData.push(ii); // instance id

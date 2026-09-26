@@ -79,6 +79,8 @@ const FEATURE_DEMO_BINDINGS: ColormapTypeBinding[] = [
         initialColormap: null,
     },
     {
+        // every 7th agent has NaN for oscillation; with no nanColor they fall
+        // back to this type's solid color
         typeId: 2,
         label: "point2",
         featureKey: "oscillation",
@@ -87,10 +89,12 @@ const FEATURE_DEMO_BINDINGS: ColormapTypeBinding[] = [
         initialColormap: null,
     },
     {
-        // no min/max here either, so the range comes from the FeatureSpec
+        // same feature, but NaN agents render magenta instead. No min/max
+        // here either, so the range comes from the FeatureSpec.
         typeId: 3,
         label: "point3",
         featureKey: "oscillation",
+        nanColor: "#ff00ff",
         initialColormap: null,
     },
 ];

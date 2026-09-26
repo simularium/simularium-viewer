@@ -110,6 +110,8 @@ export interface ColormapTypeBinding {
     /** value range mapped across the colormap; omit to use the feature's own */
     min?: number;
     max?: number;
+    /** color for agents whose value is NaN; omit for the type's solid color */
+    nanColor?: string;
     /** initial colormap (or null = solid) */
     initialColormap: ColormapName | null;
 }
@@ -151,6 +153,7 @@ class ColormapControls extends React.Component<Props, State> {
                 featureKey: binding.featureKey,
                 min: binding.min,
                 max: binding.max,
+                nanColor: binding.nanColor,
             };
             controller.setColormapForType(binding.typeId, spec);
         }
@@ -197,6 +200,9 @@ class ColormapControls extends React.Component<Props, State> {
                                     {b.min !== undefined && b.max !== undefined
                                         ? ` [${b.min}–${b.max}]`
                                         : " [from the feature]"}
+                                    {b.nanColor
+                                        ? `, NaN ${b.nanColor}`
+                                        : ", NaN solid"}
                                 </div>
                             </div>
                             <select
