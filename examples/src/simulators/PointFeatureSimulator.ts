@@ -2,6 +2,7 @@ import {
     IClientSimulatorImpl,
     ClientMessageEnum,
     EncodedTypeMapping,
+    FeatureSpec,
     TrajectoryFileInfo,
     VisDataMessage,
     VisTypes,
@@ -9,12 +10,33 @@ import {
 } from "@aics/simularium-viewer";
 
 /**
- * A small demo simulator that emits per-agent features so colormaps can be
- * tested. Every 7th agent carries NaN for "oscillation" so the "not
- * applicable" path is visible. Each agent has 2 features:
- *   0: distance from origin (changes via the random-walk position update)
- *   1: a smooth oscillation in [0,1] with a per-agent phase, so it varies
- *      gradually over time.
+ * The features every agent in this demo carries, in record order. Most are
+ * geometric so that a colormap over them has an obvious shape on screen and a
+ * wrong mapping is easy to spot: a radial gradient from the centre, a linear
+ * ramp along an axis, and an azimuth that wraps all the way around, which
+ * shows where the ends of a cyclic-looking ramp actually meet.
+ *
+ * Exported so the example UI builds its pickers from the same list the
+ * simulator writes, rather than a copy that can drift.
+ */
+export const POINT_FEATURE_SPECS: FeatureSpec[] = [
+    {
+        key: "distance",
+        name: "Distance from centre",
+        unit: "um",
+        min: 0,
+        max: 8,
+    },
+    { key: "x", name: "Position X", unit: "um", min: -6, max: 6 },
+    { key: "height", name: "Height (Y)", unit: "um", min: -6, max: 6 },
+    { key: "angle", name: "Azimuth around Y", unit: "deg", min: 0, max: 360 },
+    { key: "oscillation", name: "Oscillation", min: 0, max: 1 },
+];
+
+/**
+ * A small demo simulator that emits the per-agent features above so colormaps
+ * can be tested. Every 7th agent carries NaN for "oscillation" so the "not
+ * applicable" path is visible; the geometric features are always defined.
  */
 export default class PointFeatureSimulator implements IClientSimulatorImpl {
     nPoints: number;
@@ -57,6 +79,8 @@ export default class PointFeatureSimulator implements IClientSimulatorImpl {
             const y = this.pointsData[ii * 3 + 1];
             const z = this.pointsData[ii * 3 + 2];
             const distance = Math.sqrt(x * x + y * y + z * z);
+            // atan2 gives (-PI, PI]; shift to [0, 360) so the wrap is at +X
+            const angle = ((Math.atan2(z, x) * 180) / Math.PI + 360) % 360;
             // Every 7th agent has no oscillation value. NaN is how "not
             // applicable" is carried, and it is what exercises the nanColor /
             // solid-color fallback; without it nothing in this demo is ever
@@ -75,9 +99,12 @@ export default class PointFeatureSimulator implements IClientSimulatorImpl {
             agentData.push(0); // rz
             agentData.push(0.5); // collision radius
             agentData.push(0); // nSubpoints
-            // 2 features: distance and an oscillating value.
-            agentData.push(2);
+            // features, in POINT_FEATURE_SPECS order
+            agentData.push(POINT_FEATURE_SPECS.length);
             agentData.push(distance);
+            agentData.push(x);
+            agentData.push(y);
+            agentData.push(angle);
             agentData.push(oscillation);
         }
         const frameData: VisDataMessage = {
@@ -107,21 +134,7 @@ export default class PointFeatureSimulator implements IClientSimulatorImpl {
                 name: `point${i}`,
                 geometry: {
                     displayType: undefined as unknown as never,
-                    features: [
-                        {
-                            key: "distance",
-                            name: "Distance from center",
-                            unit: "um",
-                            min: 0,
-                            max: 8,
-                        },
-                        {
-                            key: "oscillation",
-                            name: "Oscillation",
-                            min: -1,
-                            max: 1,
-                        },
-                    ],
+                    features: POINT_FEATURE_SPECS,
                 },
             };
             if (i === 0) {

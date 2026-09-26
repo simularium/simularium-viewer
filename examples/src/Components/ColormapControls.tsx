@@ -3,6 +3,7 @@ import {
     SimulariumController,
     ColormapName,
     ColormapSpec,
+    FeatureSpec,
 } from "@aics/simularium-viewer";
 
 const BUILT_IN_COLORMAPS: ColormapName[] = [
@@ -105,15 +106,20 @@ export interface ColormapTypeBinding {
     typeId: number;
     /** human-readable label, e.g. type name */
     label: string;
-    /** key of the FeatureSpec on this type to color by */
-    featureKey: string;
-    /** value range mapped across the colormap; omit to use the feature's own */
-    min?: number;
-    max?: number;
+    /** the features this type declares, to populate the feature picker */
+    features: FeatureSpec[];
+    /** which of them to start on */
+    initialFeatureKey: string;
     /** color for agents whose value is NaN; omit for the type's solid color */
     nanColor?: string;
     /** initial colormap (or null = solid) */
     initialColormap: ColormapName | null;
+}
+
+/** What a row is currently showing. */
+interface RowSelection {
+    colormap: ColormapName | null;
+    featureKey: string;
 }
 
 interface Props {
@@ -122,42 +128,71 @@ interface Props {
 }
 
 interface State {
-    /** typeId -> currently selected colormap (null = solid) */
-    selection: Map<number, ColormapName | null>;
+    selection: Map<number, RowSelection>;
 }
 
 class ColormapControls extends React.Component<Props, State> {
     constructor(props: Props) {
         super(props);
-        const selection = new Map<number, ColormapName | null>();
+        const selection = new Map<number, RowSelection>();
         for (const b of props.bindings) {
-            selection.set(b.typeId, b.initialColormap);
+            selection.set(b.typeId, {
+                colormap: b.initialColormap,
+                featureKey: b.initialFeatureKey,
+            });
         }
         this.state = { selection };
     }
 
-    private handleChange = (
+    /**
+     * Push the row's current (colormap, feature) pair to the controller. The
+     * range is deliberately left off the spec so it comes from the selected
+     * feature's own min/max -- which is what makes switching features work.
+     */
+    private apply = (
         binding: ColormapTypeBinding,
-        value: string
+        next: RowSelection
     ): void => {
         const { controller } = this.props;
-        const next = new Map(this.state.selection);
-        if (value === "__solid__") {
-            next.set(binding.typeId, null);
+        if (next.colormap === null) {
             controller.clearColormapForType(binding.typeId);
         } else {
-            const name = value as ColormapName;
-            next.set(binding.typeId, name);
             const spec: ColormapSpec = {
-                name,
-                featureKey: binding.featureKey,
-                min: binding.min,
-                max: binding.max,
+                name: next.colormap,
+                featureKey: next.featureKey,
                 nanColor: binding.nanColor,
             };
             controller.setColormapForType(binding.typeId, spec);
         }
-        this.setState({ selection: next });
+        const selection = new Map(this.state.selection);
+        selection.set(binding.typeId, next);
+        this.setState({ selection });
+    };
+
+    private current(binding: ColormapTypeBinding): RowSelection {
+        return (
+            this.state.selection.get(binding.typeId) ?? {
+                colormap: binding.initialColormap,
+                featureKey: binding.initialFeatureKey,
+            }
+        );
+    }
+
+    private handleColormapChange = (
+        binding: ColormapTypeBinding,
+        value: string
+    ): void => {
+        this.apply(binding, {
+            ...this.current(binding),
+            colormap: value === "__solid__" ? null : (value as ColormapName),
+        });
+    };
+
+    private handleFeatureChange = (
+        binding: ColormapTypeBinding,
+        featureKey: string
+    ): void => {
+        this.apply(binding, { ...this.current(binding), featureKey });
     };
 
     public render(): React.ReactNode {
@@ -177,7 +212,10 @@ class ColormapControls extends React.Component<Props, State> {
                     Colormaps
                 </div>
                 {bindings.map((b) => {
-                    const current = this.state.selection.get(b.typeId) ?? null;
+                    const { colormap, featureKey } = this.current(b);
+                    const feature = b.features.find(
+                        (f) => f.key === featureKey
+                    );
                     return (
                         <div
                             key={b.typeId}
@@ -196,19 +234,30 @@ class ColormapControls extends React.Component<Props, State> {
                             >
                                 <div>{b.label}</div>
                                 <div style={{ opacity: 0.7 }}>
-                                    feature: {b.featureKey}
-                                    {b.min !== undefined && b.max !== undefined
-                                        ? ` [${b.min}–${b.max}]`
-                                        : " [from the feature]"}
+                                    {feature?.min}–{feature?.max}
+                                    {feature?.unit ? ` ${feature.unit}` : ""}
                                     {b.nanColor
-                                        ? `, NaN ${b.nanColor}`
+                                        ? ", NaN magenta"
                                         : ", NaN solid"}
                                 </div>
                             </div>
                             <select
-                                value={current ?? "__solid__"}
+                                value={featureKey}
                                 onChange={(e) =>
-                                    this.handleChange(b, e.target.value)
+                                    this.handleFeatureChange(b, e.target.value)
+                                }
+                                style={{ minWidth: "140px" }}
+                            >
+                                {b.features.map((f) => (
+                                    <option key={f.key} value={f.key}>
+                                        {f.name ?? f.key}
+                                    </option>
+                                ))}
+                            </select>
+                            <select
+                                value={colormap ?? "__solid__"}
+                                onChange={(e) =>
+                                    this.handleColormapChange(b, e.target.value)
                                 }
                                 style={{ minWidth: "100px" }}
                             >
@@ -220,14 +269,14 @@ class ColormapControls extends React.Component<Props, State> {
                                 ))}
                             </select>
                             <div
-                                title={current ?? "solid color"}
+                                title={colormap ?? "solid color"}
                                 style={{
                                     flex: 1,
                                     height: "18px",
                                     border: "1px solid #444",
                                     borderRadius: "3px",
-                                    background: current
-                                        ? gradientCss(current)
+                                    background: colormap
+                                        ? gradientCss(colormap)
                                         : "repeating-linear-gradient(45deg,#555,#555 4px,#666 4px,#666 8px)",
                                 }}
                             />

@@ -25,7 +25,9 @@ import type {
 } from "@aics/simularium-viewer";
 
 import PointSimulator from "./simulators/PointSimulator.ts";
-import PointFeatureSimulator from "./simulators/PointFeatureSimulator.ts";
+import PointFeatureSimulator, {
+    POINT_FEATURE_SPECS,
+} from "./simulators/PointFeatureSimulator.ts";
 import BindingSimulator from "./simulators/BindingSimulator2D.ts";
 import PointSimulatorLive from "./simulators/PointSimulatorLive.ts";
 import PdbSimulator from "./simulators/PdbSimulator.ts";
@@ -63,37 +65,37 @@ import {
 import "@aics/simularium-viewer/style/style.css";
 import "./style.css";
 
-// Bindings for the TEST_FEATURES demo simulator. Must match the type ids and
-// feature layout produced by PointFeatureSimulator.
+// Bindings for the TEST_FEATURES demo simulator. The feature list comes from
+// the simulator itself, so the pickers cannot drift from what it writes.
+// point3 declares a nanColor; the others fall back to their solid color, so
+// the two "not applicable" behaviours sit side by side on the same feature.
 const FEATURE_DEMO_BINDINGS: ColormapTypeBinding[] = [
     {
         typeId: 0,
         label: "point0",
-        featureKey: "distance",
+        features: POINT_FEATURE_SPECS,
+        initialFeatureKey: "distance",
         initialColormap: "viridis",
     },
     {
         typeId: 1,
         label: "point1",
-        featureKey: "distance",
+        features: POINT_FEATURE_SPECS,
+        initialFeatureKey: "x",
         initialColormap: null,
     },
     {
-        // every 7th agent has NaN for oscillation; with no nanColor they fall
-        // back to this type's solid color
         typeId: 2,
         label: "point2",
-        featureKey: "oscillation",
-        min: 0,
-        max: 1,
+        features: POINT_FEATURE_SPECS,
+        initialFeatureKey: "height",
         initialColormap: null,
     },
     {
-        // same feature, but NaN agents render magenta instead. No min/max
-        // here either, so the range comes from the FeatureSpec.
         typeId: 3,
         label: "point3",
-        featureKey: "oscillation",
+        features: POINT_FEATURE_SPECS,
+        initialFeatureKey: "angle",
         nanColor: "#ff00ff",
         initialColormap: null,
     },
