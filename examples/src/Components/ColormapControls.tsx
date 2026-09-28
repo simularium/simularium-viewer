@@ -6,6 +6,24 @@ import {
     FeatureSpec,
 } from "@aics/simularium-viewer";
 
+/**
+ * The example app's sidebar is 260px wide, so the controls stack full width
+ * instead of sitting in columns; a row of fixed-width columns overflows it and
+ * pushes the later controls out of view.
+ */
+const labelStyle: React.CSSProperties = {
+    display: "block",
+    fontSize: "10px",
+    opacity: 0.6,
+    marginTop: "3px",
+};
+const selectStyle: React.CSSProperties = {
+    display: "block",
+    width: "100%",
+    boxSizing: "border-box",
+    fontSize: "12px",
+};
+
 /** Turned on when a feature is picked on a row that was still solid. */
 const DEFAULT_COLORMAP: ColormapName = "viridis";
 
@@ -220,20 +238,6 @@ class ColormapControls extends React.Component<Props, State> {
                 <div style={{ fontWeight: "bold", marginBottom: "6px" }}>
                     Colormaps
                 </div>
-                <div
-                    style={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: "8px",
-                        marginBottom: "4px",
-                        fontSize: "11px",
-                        opacity: 0.6,
-                    }}
-                >
-                    <div style={{ minWidth: "120px" }}>agent type</div>
-                    <div style={{ minWidth: "140px" }}>colour by feature</div>
-                    <div style={{ minWidth: "100px" }}>colormap</div>
-                </div>
                 {bindings.map((b) => {
                     const { colormap, featureKey } = this.current(b);
                     const feature = b.features.find(
@@ -243,59 +247,72 @@ class ColormapControls extends React.Component<Props, State> {
                         <div
                             key={b.typeId}
                             style={{
-                                display: "flex",
-                                alignItems: "center",
-                                gap: "8px",
-                                marginBottom: "6px",
+                                marginBottom: "10px",
+                                fontSize: "12px",
                             }}
                         >
                             <div
                                 style={{
-                                    minWidth: "120px",
-                                    fontSize: "12px",
+                                    display: "flex",
+                                    justifyContent: "space-between",
+                                    gap: "6px",
                                 }}
                             >
-                                <div>{b.label}</div>
-                                <div style={{ opacity: 0.7 }}>
+                                <span>{b.label}</span>
+                                <span
+                                    style={{ opacity: 0.7, fontSize: "11px" }}
+                                >
                                     {feature?.min}–{feature?.max}
                                     {feature?.unit ? ` ${feature.unit}` : ""}
                                     {b.nanColor
                                         ? ", NaN magenta"
                                         : ", NaN solid"}
-                                </div>
+                                </span>
                             </div>
-                            <select
-                                value={featureKey}
-                                onChange={(e) =>
-                                    this.handleFeatureChange(b, e.target.value)
-                                }
-                                style={{ minWidth: "140px" }}
-                            >
-                                {b.features.map((f) => (
-                                    <option key={f.key} value={f.key}>
-                                        {f.name ?? f.key}
-                                    </option>
-                                ))}
-                            </select>
-                            <select
-                                value={colormap ?? "__solid__"}
-                                onChange={(e) =>
-                                    this.handleColormapChange(b, e.target.value)
-                                }
-                                style={{ minWidth: "100px" }}
-                            >
-                                <option value="__solid__">Solid</option>
-                                {BUILT_IN_COLORMAPS.map((name) => (
-                                    <option key={name} value={name}>
-                                        {name}
-                                    </option>
-                                ))}
-                            </select>
+                            <label style={labelStyle}>
+                                colour by feature
+                                <select
+                                    value={featureKey}
+                                    onChange={(e) =>
+                                        this.handleFeatureChange(
+                                            b,
+                                            e.target.value
+                                        )
+                                    }
+                                    style={selectStyle}
+                                >
+                                    {b.features.map((f) => (
+                                        <option key={f.key} value={f.key}>
+                                            {f.name ?? f.key}
+                                        </option>
+                                    ))}
+                                </select>
+                            </label>
+                            <label style={labelStyle}>
+                                colormap
+                                <select
+                                    value={colormap ?? "__solid__"}
+                                    onChange={(e) =>
+                                        this.handleColormapChange(
+                                            b,
+                                            e.target.value
+                                        )
+                                    }
+                                    style={selectStyle}
+                                >
+                                    <option value="__solid__">Solid</option>
+                                    {BUILT_IN_COLORMAPS.map((name) => (
+                                        <option key={name} value={name}>
+                                            {name}
+                                        </option>
+                                    ))}
+                                </select>
+                            </label>
                             <div
                                 title={colormap ?? "solid color"}
                                 style={{
-                                    flex: 1,
-                                    height: "18px",
+                                    height: "14px",
+                                    marginTop: "3px",
                                     border: "1px solid #444",
                                     borderRadius: "3px",
                                     background: colormap
