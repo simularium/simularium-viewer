@@ -6,6 +6,9 @@ import {
     FeatureSpec,
 } from "@aics/simularium-viewer";
 
+/** Turned on when a feature is picked on a row that was still solid. */
+const DEFAULT_COLORMAP: ColormapName = "viridis";
+
 const BUILT_IN_COLORMAPS: ColormapName[] = [
     "viridis",
     "plasma",
@@ -192,7 +195,13 @@ class ColormapControls extends React.Component<Props, State> {
         binding: ColormapTypeBinding,
         featureKey: string
     ): void => {
-        this.apply(binding, { ...this.current(binding), featureKey });
+        const current = this.current(binding);
+        this.apply(binding, {
+            featureKey,
+            // Choosing a feature on a row that is still Solid would otherwise
+            // do nothing visible, which reads as a broken control.
+            colormap: current.colormap ?? DEFAULT_COLORMAP,
+        });
     };
 
     public render(): React.ReactNode {
@@ -210,6 +219,20 @@ class ColormapControls extends React.Component<Props, State> {
             >
                 <div style={{ fontWeight: "bold", marginBottom: "6px" }}>
                     Colormaps
+                </div>
+                <div
+                    style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "8px",
+                        marginBottom: "4px",
+                        fontSize: "11px",
+                        opacity: 0.6,
+                    }}
+                >
+                    <div style={{ minWidth: "120px" }}>agent type</div>
+                    <div style={{ minWidth: "140px" }}>colour by feature</div>
+                    <div style={{ minWidth: "100px" }}>colormap</div>
                 </div>
                 {bindings.map((b) => {
                     const { colormap, featureKey } = this.current(b);
@@ -280,17 +303,6 @@ class ColormapControls extends React.Component<Props, State> {
                                         : "repeating-linear-gradient(45deg,#555,#555 4px,#666 4px,#666 8px)",
                                 }}
                             />
-                            {/* Inline range labels */}
-                            <div
-                                style={{
-                                    fontSize: "11px",
-                                    minWidth: "60px",
-                                    textAlign: "right",
-                                    opacity: 0.7,
-                                }}
-                            >
-                                {b.min} → {b.max}
-                            </div>
                         </div>
                     );
                 })}

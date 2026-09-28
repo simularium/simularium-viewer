@@ -1,6 +1,7 @@
 import {
     IClientSimulatorImpl,
     ClientMessageEnum,
+    ColormapSpec,
     EncodedTypeMapping,
     FeatureSpec,
     TrajectoryFileInfo,
@@ -31,6 +32,26 @@ export const POINT_FEATURE_SPECS: FeatureSpec[] = [
     { key: "height", name: "Height (Y)", unit: "um", min: -6, max: 6 },
     { key: "angle", name: "Azimuth around Y", unit: "deg", min: 0, max: 360 },
     { key: "oscillation", name: "Oscillation", min: 0, max: 1 },
+];
+
+/**
+ * The colormap each agent type ships with, declared on the type mapping so the
+ * load path registers all of them (and therefore several atlas rows) rather
+ * than only the first. Type i gets entry i.
+ *
+ * Deliberately a different feature and ramp per type, so all four gradient
+ * shapes are on screen at once. Ranges are left off so they come from the
+ * FeatureSpec above. Only the last declares a nanColor, so its "not
+ * applicable" agents go magenta while the others fall back to solid.
+ *
+ * Exported so the example UI starts in the state the trajectory actually
+ * declares instead of a copy that can disagree with it.
+ */
+export const POINT_TYPE_COLORMAPS: ColormapSpec[] = [
+    { name: "viridis", featureKey: "distance" },
+    { name: "plasma", featureKey: "x" },
+    { name: "magma", featureKey: "height" },
+    { name: "turbo", featureKey: "angle", nanColor: "#ff00ff" },
 ];
 
 /**
@@ -127,9 +148,6 @@ export default class PointFeatureSimulator implements IClientSimulatorImpl {
     public getInfo(): TrajectoryFileInfo {
         const typeMapping: EncodedTypeMapping = {};
         for (let i = 0; i < this.nTypes; ++i) {
-            // Type 0 ships with a built-in viridis colormap on feature 0
-            // (distance). Other types are solid by default; the example UI
-            // can toggle additional colormaps at runtime.
             const entry: EncodedTypeMapping[number] = {
                 name: `point${i}`,
                 geometry: {
@@ -137,12 +155,10 @@ export default class PointFeatureSimulator implements IClientSimulatorImpl {
                     features: POINT_FEATURE_SPECS,
                 },
             };
-            if (i === 0) {
+            const colormap = POINT_TYPE_COLORMAPS[i];
+            if (colormap) {
                 // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-                entry.geometry!.colormap = {
-                    name: "viridis",
-                    featureKey: "distance",
-                };
+                entry.geometry!.colormap = colormap;
             }
             typeMapping[i] = entry;
         }
