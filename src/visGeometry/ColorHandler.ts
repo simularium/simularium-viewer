@@ -5,7 +5,8 @@ import { AgentColorInfo } from "./types.js";
 import { ColormapSpec, FeatureSpec } from "../simularium/types.js";
 import {
     COLORMAP_LUT_FLOATS,
-    COLORMAP_LUT_SIZE,
+    COLORMAP_NAN_INDEX,
+    COLORMAP_ROW_ENTRIES,
     buildColormapLut,
 } from "./Colormaps.js";
 
@@ -349,13 +350,14 @@ class ColorHandler {
         const nanColor = spec.nanColor ? new Color(spec.nanColor) : null;
         const lut = buildColormapLut(spec);
         if (nanColor) {
-            // The shader reads LUT index 0 for a feature value of 0, and
-            // getInstanceFeature sends exactly 0 for a NaN value when a
-            // nanColor is set. Overwriting entry 0 keeps the shader unchanged.
-            lut[0] = nanColor.r;
-            lut[1] = nanColor.g;
-            lut[2] = nanColor.b;
-            lut[3] = 1.0;
+            // Every row reserves its first entry for "not applicable"; the
+            // ramp starts after it. getInstanceFeature sends a negative
+            // feature value for NaN and the shader reads this entry for it.
+            const at = COLORMAP_NAN_INDEX * 4;
+            lut[at + 0] = nanColor.r;
+            lut[at + 1] = nanColor.g;
+            lut[at + 2] = nanColor.b;
+            lut[at + 3] = 1.0;
         }
         const existing = this.agentTypeToColormap.get(agentType);
         const reusableRow = existing ? existing.lutRow : this.freeLutRows.pop();
@@ -425,9 +427,10 @@ class ColorHandler {
     }
 
     /**
-     * Return the current LUT atlas. Each row is COLORMAP_LUT_SIZE RGBA entries.
+     * Return the current LUT atlas. Each row is COLORMAP_ROW_ENTRIES RGBA
+     * entries: the reserved "not applicable" entry followed by the ramp.
      * Caller may upload this to a `DataTexture` of size
-     * `(COLORMAP_LUT_SIZE, lutAtlasRows)`.
+     * `(COLORMAP_ROW_ENTRIES, lutAtlasRows)`.
      */
     public getLutAtlas(): {
         lutAtlas: Float32Array;
@@ -437,7 +440,7 @@ class ColorHandler {
         return {
             lutAtlas: this.lutAtlas,
             lutAtlasRows: this.lutAtlasRows,
-            lutWidth: COLORMAP_LUT_SIZE,
+            lutWidth: COLORMAP_ROW_ENTRIES,
         };
     }
 }

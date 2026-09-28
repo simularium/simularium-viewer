@@ -178,11 +178,20 @@ class CompositePass {
                     float lutRowEncoded = texture(posTex, texCoords).w;
                     if (lutRowEncoded >= 1.5) {
                         int lutRow = int(lutRowEncoded - 2.0 + 0.5);
-                        float featureValue = clamp(texture(normalTex, texCoords).w, 0.0, 1.0);
-                        // Snap to the nearest LUT texel column. texelFetch + a
-                        // NearestFilter texture avoids float-linear-filter
-                        // portability issues across platforms.
-                        int u = int(floor(featureValue * (colormapAtlasSize.x - 1.0) + 0.5));
+                        float rawFeature = texture(normalTex, texCoords).w;
+                        // Column 0 of every row is reserved for "not
+                        // applicable" and holds the nanColor; the ramp starts
+                        // at column 1. A negative feature value is the
+                        // sentinel for it, so a real value at the bottom of
+                        // its range cannot be mistaken for NaN.
+                        int u = 0;
+                        if (rawFeature >= 0.0) {
+                            float featureValue = clamp(rawFeature, 0.0, 1.0);
+                            // Snap to the nearest LUT texel column. texelFetch
+                            // + a NearestFilter texture avoids
+                            // float-linear-filter portability issues.
+                            u = 1 + int(floor(featureValue * (colormapAtlasSize.x - 2.0) + 0.5));
+                        }
                         col = texelFetch(colormapAtlas, ivec2(u, lutRow), 0);
                     }
                 }

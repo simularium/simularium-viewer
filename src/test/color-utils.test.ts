@@ -9,6 +9,9 @@ import {
     isBuiltInColormap,
     COLORMAP_LUT_SIZE,
     COLORMAP_LUT_FLOATS,
+    COLORMAP_NAN_INDEX,
+    COLORMAP_RAMP_OFFSET,
+    COLORMAP_ROW_ENTRIES,
 } from "../visGeometry/Colormaps.js";
 import { ColormapSpec } from "../simularium/types.js";
 import { Color } from "three";
@@ -85,8 +88,8 @@ describe("VisGeometry color-utils", () => {
             });
             expect(lut).toBeInstanceOf(Float32Array);
             expect(lut.length).toBe(COLORMAP_LUT_FLOATS);
-            // Alpha must be 1 in every entry
-            for (let i = 0; i < COLORMAP_LUT_SIZE; i++) {
+            // Alpha must be 1 in every entry, NaN entry included
+            for (let i = 0; i < COLORMAP_ROW_ENTRIES; i++) {
                 expect(lut[i * 4 + 3]).toBe(1.0);
             }
         });
@@ -98,17 +101,19 @@ describe("VisGeometry color-utils", () => {
                 min: 0,
                 max: 1,
             });
-            // index 0 => black
-            expect(lut[0]).toBeCloseTo(0, 5);
-            expect(lut[1]).toBeCloseTo(0, 5);
-            expect(lut[2]).toBeCloseTo(0, 5);
-            // last index => white
-            const last = (COLORMAP_LUT_SIZE - 1) * 4;
+            // first ramp entry => black (entry 0 is the reserved NaN slot)
+            const first = COLORMAP_RAMP_OFFSET * 4;
+            expect(lut[first + 0]).toBeCloseTo(0, 5);
+            expect(lut[first + 1]).toBeCloseTo(0, 5);
+            expect(lut[first + 2]).toBeCloseTo(0, 5);
+            // last ramp entry => white
+            const last = (COLORMAP_RAMP_OFFSET + COLORMAP_LUT_SIZE - 1) * 4;
             expect(lut[last + 0]).toBeCloseTo(1, 5);
             expect(lut[last + 1]).toBeCloseTo(1, 5);
             expect(lut[last + 2]).toBeCloseTo(1, 5);
             // midpoint should be ~0.5 gray
-            const mid = Math.floor(COLORMAP_LUT_SIZE / 2) * 4;
+            const mid =
+                (COLORMAP_RAMP_OFFSET + Math.floor(COLORMAP_LUT_SIZE / 2)) * 4;
             expect(lut[mid]).toBeGreaterThan(0.4);
             expect(lut[mid]).toBeLessThan(0.6);
         });
@@ -245,7 +250,7 @@ describe("VisGeometry color-utils", () => {
                 max: 1,
             });
             const atlas = handler.getLutAtlas();
-            expect(atlas.lutWidth).toBe(COLORMAP_LUT_SIZE);
+            expect(atlas.lutWidth).toBe(COLORMAP_ROW_ENTRIES);
             expect(atlas.lutAtlasRows).toBe(1);
             expect(atlas.lutAtlas.length).toBe(COLORMAP_LUT_FLOATS);
         });
@@ -415,7 +420,23 @@ describe("VisGeometry color-utils", () => {
     });
 
     describe("nanColor", () => {
-        test("it is written at LUT entry 0 so the shader needs no change", () => {
+        /**
+         * The column the composite shader reads, for a given per-instance
+         * feature value. Mirrors the GLSL in CompositePass so the two cannot
+         * drift apart silently; jsdom cannot compile the real shader.
+         */
+        const shaderColumn = (
+            rawFeature: number,
+            rowEntries: number
+        ): number => {
+            if (rawFeature < 0) {
+                return COLORMAP_NAN_INDEX;
+            }
+            const v = Math.max(0, Math.min(1, rawFeature));
+            return 1 + Math.floor(v * (rowEntries - 2) + 0.5);
+        };
+
+        test("it is written to the row's reserved NaN entry", () => {
             const handler = handlerWithFeatures(7);
             registered(
                 handler.setColormapForType(7, spec({ nanColor: "#ff00ff" }))
@@ -423,23 +444,62 @@ describe("VisGeometry color-utils", () => {
 
             const expected = new Color("#ff00ff");
             const { lutAtlas } = handler.getLutAtlas();
-            expect(lutAtlas[0]).toBeCloseTo(expected.r, 5);
-            expect(lutAtlas[1]).toBeCloseTo(expected.g, 5);
-            expect(lutAtlas[2]).toBeCloseTo(expected.b, 5);
-            expect(lutAtlas[3]).toBe(1);
-            // the rest of the ramp is untouched
-            expect(lutAtlas[4]).not.toBeCloseTo(expected.r, 5);
+            const at = COLORMAP_NAN_INDEX * 4;
+            expect(lutAtlas[at + 0]).toBeCloseTo(expected.r, 5);
+            expect(lutAtlas[at + 1]).toBeCloseTo(expected.g, 5);
+            expect(lutAtlas[at + 2]).toBeCloseTo(expected.b, 5);
+            expect(lutAtlas[at + 3]).toBe(1);
         });
 
-        test("without it, LUT entry 0 stays the bottom of the ramp", () => {
+        test("the bottom of the ramp is a separate entry from the NaN entry", () => {
+            const handler = handlerWithFeatures(7);
+            registered(
+                handler.setColormapForType(7, spec({ nanColor: "#ff00ff" }))
+            );
+
+            const { lutAtlas, lutWidth } = handler.getLutAtlas();
+            const nanAt = shaderColumn(-1, lutWidth) * 4;
+            // a real value sitting exactly at the bottom of its range
+            const bottomAt = shaderColumn(0, lutWidth) * 4;
+            expect(bottomAt).not.toBe(nanAt);
+
+            const nan = new Color("#ff00ff");
+            const bottom = sampleColormap(spec(), 0);
+            // the bottom of the ramp renders the ramp, not the nanColor
+            expect(lutAtlas[bottomAt + 0]).toBeCloseTo(bottom[0], 5);
+            expect(lutAtlas[bottomAt + 1]).toBeCloseTo(bottom[1], 5);
+            expect(lutAtlas[bottomAt + 2]).toBeCloseTo(bottom[2], 5);
+            expect(lutAtlas[bottomAt + 0]).not.toBeCloseTo(nan.r, 3);
+        });
+
+        test("every normalized value in range avoids the NaN entry", () => {
+            const { lutWidth } = handlerWithFeatures(7).getLutAtlas();
+            const rowEntries = lutWidth || 257;
+            for (let i = 0; i <= 1000; i++) {
+                expect(shaderColumn(i / 1000, rowEntries)).not.toBe(
+                    COLORMAP_NAN_INDEX
+                );
+            }
+            expect(shaderColumn(-1, rowEntries)).toBe(COLORMAP_NAN_INDEX);
+        });
+
+        test("the top of the ramp stays inside the row", () => {
+            const handler = handlerWithFeatures(7);
+            registered(handler.setColormapForType(7, spec()));
+            const { lutWidth } = handler.getLutAtlas();
+            expect(shaderColumn(1, lutWidth)).toBe(lutWidth - 1);
+        });
+
+        test("without it, the NaN entry mirrors the bottom of the ramp", () => {
             const handler = handlerWithFeatures(7);
             registered(handler.setColormapForType(7, spec()));
 
             const { lutAtlas } = handler.getLutAtlas();
             const bottom = sampleColormap(spec(), 0);
-            expect(lutAtlas[0]).toBeCloseTo(bottom[0], 5);
-            expect(lutAtlas[1]).toBeCloseTo(bottom[1], 5);
-            expect(lutAtlas[2]).toBeCloseTo(bottom[2], 5);
+            const at = COLORMAP_NAN_INDEX * 4;
+            expect(lutAtlas[at + 0]).toBeCloseTo(bottom[0], 5);
+            expect(lutAtlas[at + 1]).toBeCloseTo(bottom[1], 5);
+            expect(lutAtlas[at + 2]).toBeCloseTo(bottom[2], 5);
         });
     });
 
@@ -491,13 +551,14 @@ describe("VisGeometry color-utils", () => {
                 spec({ nanColor: "#ff00ff" })
             );
 
-            // value 0 on the type's row, where nanColor sits in the LUT
+            // the negative sentinel on the type's row: the shader reads the
+            // row's reserved NaN entry for it
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
             const result = (vg as any).getInstanceFeature(
                 7,
                 agentWithFeatures([NaN])
             );
-            expect(result).toEqual([0, 2]);
+            expect(result).toEqual([-1, 2]);
         });
 
         test("a type with no colormap renders solid", () => {

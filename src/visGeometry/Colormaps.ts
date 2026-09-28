@@ -4,13 +4,25 @@ import { ColormapName, ColormapSpec, RgbStop } from "../simularium/types.js";
  * Built-in colormaps and helpers for converting a `ColormapSpec` into a
  * fixed-size RGBA lookup table for shader sampling.
  *
- * LUTs produced here are 256 RGBA float entries (1024 floats), each component
- * normalized to [0,1]. Position 0.0 maps to LUT index 0 and position 1.0 maps
- * to LUT index 255.
+ * A row of the LUT is one reserved "not applicable" entry followed by
+ * COLORMAP_LUT_SIZE ramp entries, each component normalized to [0,1].
+ * Position 0.0 maps to ramp entry 0 and position 1.0 to ramp entry 255.
+ *
+ * The NaN entry is reserved rather than shared with the bottom of the ramp:
+ * a value that legitimately sits at the very bottom of its range would
+ * otherwise be indistinguishable from "not applicable" and would render in
+ * the nanColor.
  */
 
+/** Number of entries the colour ramp itself occupies. */
 export const COLORMAP_LUT_SIZE = 256;
-export const COLORMAP_LUT_FLOATS = COLORMAP_LUT_SIZE * 4;
+/** Index of the reserved "not applicable" entry at the head of every row. */
+export const COLORMAP_NAN_INDEX = 0;
+/** Index of the first ramp entry, immediately after the NaN entry. */
+export const COLORMAP_RAMP_OFFSET = 1;
+/** Total entries per atlas row: the NaN entry plus the ramp. */
+export const COLORMAP_ROW_ENTRIES = COLORMAP_LUT_SIZE + COLORMAP_RAMP_OFFSET;
+export const COLORMAP_LUT_FLOATS = COLORMAP_ROW_ENTRIES * 4;
 
 /**
  * Built-in colormaps as anchor stops. Each entry is at evenly-spaced positions
@@ -116,10 +128,12 @@ function resolveStops(spec: ColormapSpec): RgbStop[] | null {
 }
 
 /**
- * Build a 256-entry RGBA LUT (Float32Array of length COLORMAP_LUT_FLOATS) from
- * a `ColormapSpec`. Stops are placed at evenly-spaced positions in [0,1] and
- * interpolated linearly. Throws if the spec has neither valid stops nor a
- * recognized built-in name.
+ * Build one atlas row (Float32Array of length COLORMAP_LUT_FLOATS) from a
+ * `ColormapSpec`: the reserved NaN entry followed by the 256-entry ramp. Stops
+ * are placed at evenly-spaced positions in [0,1] and interpolated linearly.
+ * The NaN entry defaults to the bottom of the ramp, so a colormap with no
+ * `nanColor` needs no special handling. Throws if the spec has neither valid
+ * stops nor a recognized built-in name.
  */
 export function buildColormapLut(spec: ColormapSpec): Float32Array {
     const stops = resolveStops(spec);
@@ -131,7 +145,7 @@ export function buildColormapLut(spec: ColormapSpec): Float32Array {
     }
     const lut = new Float32Array(COLORMAP_LUT_FLOATS);
     const nStops = stops.length;
-    // Map LUT index [0..255] -> position t in [0..1] -> position s in [0..nStops-1]
+    // Map ramp index [0..255] -> position t in [0..1] -> position s in [0..nStops-1]
     for (let i = 0; i < COLORMAP_LUT_SIZE; i++) {
         const t = i / (COLORMAP_LUT_SIZE - 1);
         const s = t * (nStops - 1);
@@ -140,11 +154,18 @@ export function buildColormapLut(spec: ColormapSpec): Float32Array {
         const f = s - lo;
         const a = stops[lo];
         const b = stops[hi];
-        lut[i * 4 + 0] = a[0] + (b[0] - a[0]) * f;
-        lut[i * 4 + 1] = a[1] + (b[1] - a[1]) * f;
-        lut[i * 4 + 2] = a[2] + (b[2] - a[2]) * f;
-        lut[i * 4 + 3] = 1.0;
+        const out = (i + COLORMAP_RAMP_OFFSET) * 4;
+        lut[out + 0] = a[0] + (b[0] - a[0]) * f;
+        lut[out + 1] = a[1] + (b[1] - a[1]) * f;
+        lut[out + 2] = a[2] + (b[2] - a[2]) * f;
+        lut[out + 3] = 1.0;
     }
+    // Default the reserved NaN entry to the bottom of the ramp.
+    const first = COLORMAP_RAMP_OFFSET * 4;
+    lut[COLORMAP_NAN_INDEX * 4 + 0] = lut[first + 0];
+    lut[COLORMAP_NAN_INDEX * 4 + 1] = lut[first + 1];
+    lut[COLORMAP_NAN_INDEX * 4 + 2] = lut[first + 2];
+    lut[COLORMAP_NAN_INDEX * 4 + 3] = 1.0;
     return lut;
 }
 
@@ -159,6 +180,7 @@ export function sampleColormap(
 ): [number, number, number] {
     const lut = buildColormapLut(spec);
     const clamped = Math.max(0, Math.min(1, t));
-    const idx = Math.round(clamped * (COLORMAP_LUT_SIZE - 1));
+    const idx =
+        COLORMAP_RAMP_OFFSET + Math.round(clamped * (COLORMAP_LUT_SIZE - 1));
     return [lut[idx * 4 + 0], lut[idx * 4 + 1], lut[idx * 4 + 2]];
 }

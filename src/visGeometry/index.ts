@@ -1528,10 +1528,12 @@ class VisGeometry {
         // does not carry the feature at all. Neither can go to the shader:
         // clamp(NaN) and the LUT index derived from it are undefined in GLSL.
         if (!Number.isFinite(v)) {
-            // With a nanColor, the colormap's LUT has that color written at
-            // entry 0, so sending value 0 on this type's row renders it.
-            // Without one, fall back to the type's solid color.
-            return cm.nanColor ? [0, cm.lutRow + 2] : [0, 1];
+            // A negative feature value is the "not applicable" sentinel: the
+            // shader reads the row's reserved first LUT entry, which holds the
+            // nanColor. It has to be out of band rather than 0, because 0 is a
+            // legitimate normalized value for a feature sitting at the bottom
+            // of its range. Without a nanColor, fall back to the solid color.
+            return cm.nanColor ? [-1, cm.lutRow + 2] : [0, 1];
         }
         const range = cm.max - cm.min;
         const t = range !== 0 ? (v - cm.min) / range : 0;
