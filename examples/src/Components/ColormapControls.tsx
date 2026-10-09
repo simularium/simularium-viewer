@@ -4,6 +4,7 @@ import {
     ColormapName,
     ColormapSpec,
     FeatureSpec,
+    RgbCompositeSpec,
 } from "@aics/simularium-viewer";
 
 /**
@@ -26,6 +27,22 @@ const selectStyle: React.CSSProperties = {
 
 /** Turned on when a feature is picked on a row that was still solid. */
 const DEFAULT_COLORMAP: ColormapName = "viridis";
+
+/** The colormap select's value for James Sharp's three-feature mode. */
+const RGB_MODE = "rgb";
+type RowMode = ColormapName | typeof RGB_MODE | null;
+type RgbKeys = [string, string, string];
+const CHANNELS: Array<{ label: string; color: string }> = [
+    { label: "red", color: "#f44" },
+    { label: "green", color: "#4f4" },
+    { label: "blue", color: "#48f" },
+];
+
+/** Three distinct feature keys to start an RGB row on, cycling if there are fewer. */
+function defaultRgbKeys(features: FeatureSpec[]): RgbKeys {
+    const keys = features.map((f) => f.key);
+    return [0, 1, 2].map((i) => keys[i % keys.length] ?? "") as RgbKeys;
+}
 
 const BUILT_IN_COLORMAPS: ColormapName[] = [
     "viridis",
@@ -133,14 +150,18 @@ export interface ColormapTypeBinding {
     initialFeatureKey: string;
     /** color for agents whose value is NaN; omit for the type's solid color */
     nanColor?: string;
-    /** initial colormap (or null = solid) */
-    initialColormap: ColormapName | null;
+    /** initial colormap, "rgb" for the composite, or null = solid */
+    initialColormap: RowMode;
+    /** the features on red, green and blue when the row starts in RGB mode */
+    initialRgbKeys?: RgbKeys;
 }
 
 /** What a row is currently showing. */
 interface RowSelection {
-    colormap: ColormapName | null;
+    colormap: RowMode;
     featureKey: string;
+    /** the three channel features; kept while the row is in another mode */
+    rgbKeys: RgbKeys;
 }
 
 interface Props {
@@ -160,6 +181,7 @@ class ColormapControls extends React.Component<Props, State> {
             selection.set(b.typeId, {
                 colormap: b.initialColormap,
                 featureKey: b.initialFeatureKey,
+                rgbKeys: b.initialRgbKeys ?? defaultRgbKeys(b.features),
             });
         }
         this.state = { selection };
@@ -177,6 +199,16 @@ class ColormapControls extends React.Component<Props, State> {
         const { controller } = this.props;
         if (next.colormap === null) {
             controller.clearColormapForType(binding.typeId);
+        } else if (next.colormap === RGB_MODE) {
+            // Ranges come from each feature's own min/max, as for a colormap.
+            const [red, green, blue] = next.rgbKeys;
+            const spec: RgbCompositeSpec = {
+                mode: "rgb",
+                red: { featureKey: red },
+                green: { featureKey: green },
+                blue: { featureKey: blue },
+            };
+            controller.setColormapForType(binding.typeId, spec);
         } else {
             const spec: ColormapSpec = {
                 name: next.colormap,
@@ -195,6 +227,8 @@ class ColormapControls extends React.Component<Props, State> {
             this.state.selection.get(binding.typeId) ?? {
                 colormap: binding.initialColormap,
                 featureKey: binding.initialFeatureKey,
+                rgbKeys:
+                    binding.initialRgbKeys ?? defaultRgbKeys(binding.features),
             }
         );
     }
@@ -205,8 +239,24 @@ class ColormapControls extends React.Component<Props, State> {
     ): void => {
         this.apply(binding, {
             ...this.current(binding),
-            colormap: value === "__solid__" ? null : (value as ColormapName),
+            colormap:
+                value === "__solid__"
+                    ? null
+                    : value === RGB_MODE
+                    ? RGB_MODE
+                    : (value as ColormapName),
         });
+    };
+
+    private handleRgbKeyChange = (
+        binding: ColormapTypeBinding,
+        channel: number,
+        featureKey: string
+    ): void => {
+        const current = this.current(binding);
+        const rgbKeys = [...current.rgbKeys] as RgbKeys;
+        rgbKeys[channel] = featureKey;
+        this.apply(binding, { ...current, colormap: RGB_MODE, rgbKeys });
     };
 
     private handleFeatureChange = (
@@ -239,10 +289,13 @@ class ColormapControls extends React.Component<Props, State> {
                     Colormaps
                 </div>
                 {bindings.map((b) => {
-                    const { colormap, featureKey } = this.current(b);
+                    const { colormap, featureKey, rgbKeys } = this.current(b);
                     const feature = b.features.find(
                         (f) => f.key === featureKey
                     );
+                    const nameOf = (key: string) =>
+                        b.features.find((f) => f.key === key)?.name ?? key;
+                    const isRgb = colormap === RGB_MODE;
                     return (
                         <div
                             key={b.typeId}
@@ -262,32 +315,70 @@ class ColormapControls extends React.Component<Props, State> {
                                 <span
                                     style={{ opacity: 0.7, fontSize: "11px" }}
                                 >
-                                    {feature?.min}–{feature?.max}
-                                    {feature?.unit ? ` ${feature.unit}` : ""}
-                                    {b.nanColor
-                                        ? ", NaN magenta"
-                                        : ", NaN solid"}
+                                    {isRgb
+                                        ? "each channel on its own range, NaN = 0"
+                                        : `${feature?.min}–${feature?.max}` +
+                                          (feature?.unit
+                                              ? ` ${feature.unit}`
+                                              : "") +
+                                          (b.nanColor
+                                              ? ", NaN magenta"
+                                              : ", NaN solid")}
                                 </span>
                             </div>
-                            <label style={labelStyle}>
-                                colour by feature
-                                <select
-                                    value={featureKey}
-                                    onChange={(e) =>
-                                        this.handleFeatureChange(
-                                            b,
-                                            e.target.value
-                                        )
-                                    }
-                                    style={selectStyle}
-                                >
-                                    {b.features.map((f) => (
-                                        <option key={f.key} value={f.key}>
-                                            {f.name ?? f.key}
-                                        </option>
-                                    ))}
-                                </select>
-                            </label>
+                            {isRgb ? (
+                                CHANNELS.map((channel, i) => (
+                                    <label
+                                        key={channel.label}
+                                        style={labelStyle}
+                                    >
+                                        <span style={{ color: channel.color }}>
+                                            {channel.label}
+                                        </span>{" "}
+                                        from feature
+                                        <select
+                                            value={rgbKeys[i]}
+                                            onChange={(e) =>
+                                                this.handleRgbKeyChange(
+                                                    b,
+                                                    i,
+                                                    e.target.value
+                                                )
+                                            }
+                                            style={selectStyle}
+                                        >
+                                            {b.features.map((f) => (
+                                                <option
+                                                    key={f.key}
+                                                    value={f.key}
+                                                >
+                                                    {f.name ?? f.key}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </label>
+                                ))
+                            ) : (
+                                <label style={labelStyle}>
+                                    colour by feature
+                                    <select
+                                        value={featureKey}
+                                        onChange={(e) =>
+                                            this.handleFeatureChange(
+                                                b,
+                                                e.target.value
+                                            )
+                                        }
+                                        style={selectStyle}
+                                    >
+                                        {b.features.map((f) => (
+                                            <option key={f.key} value={f.key}>
+                                                {f.name ?? f.key}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </label>
+                            )}
                             <label style={labelStyle}>
                                 colormap
                                 <select
@@ -301,6 +392,9 @@ class ColormapControls extends React.Component<Props, State> {
                                     style={selectStyle}
                                 >
                                     <option value="__solid__">Solid</option>
+                                    <option value={RGB_MODE}>
+                                        RGB composite (3 features)
+                                    </option>
                                     {BUILT_IN_COLORMAPS.map((name) => (
                                         <option key={name} value={name}>
                                             {name}
@@ -308,18 +402,40 @@ class ColormapControls extends React.Component<Props, State> {
                                     ))}
                                 </select>
                             </label>
-                            <div
-                                title={colormap ?? "solid color"}
-                                style={{
-                                    height: "14px",
-                                    marginTop: "3px",
-                                    border: "1px solid #444",
-                                    borderRadius: "3px",
-                                    background: colormap
-                                        ? gradientCss(colormap)
-                                        : "repeating-linear-gradient(45deg,#555,#555 4px,#666 4px,#666 8px)",
-                                }}
-                            />
+                            {isRgb ? (
+                                // One bar per channel: black at the channel's min, full
+                                // colour at its max. No single bar can show the mix.
+                                <div
+                                    title={rgbKeys.map(nameOf).join(" / ")}
+                                    style={{ marginTop: "3px" }}
+                                >
+                                    {CHANNELS.map((channel, i) => (
+                                        <div
+                                            key={channel.label}
+                                            style={{
+                                                height: "4px",
+                                                marginBottom: "1px",
+                                                border: "1px solid #444",
+                                                borderRadius: "2px",
+                                                background: `linear-gradient(to right, #000, ${channel.color})`,
+                                            }}
+                                        />
+                                    ))}
+                                </div>
+                            ) : (
+                                <div
+                                    title={colormap ?? "solid color"}
+                                    style={{
+                                        height: "14px",
+                                        marginTop: "3px",
+                                        border: "1px solid #444",
+                                        borderRadius: "3px",
+                                        background: colormap
+                                            ? gradientCss(colormap)
+                                            : "repeating-linear-gradient(45deg,#555,#555 4px,#666 4px,#666 8px)",
+                                    }}
+                                />
+                            )}
                         </div>
                     );
                 })}

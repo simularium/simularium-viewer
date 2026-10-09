@@ -2,12 +2,19 @@ import { map, round, isEqual } from "lodash";
 import jsLogger from "js-logger";
 import { Color } from "three";
 import { AgentColorInfo } from "./types.js";
-import { ColormapSpec, FeatureSpec } from "../simularium/types.js";
+import {
+    ColormapSpec,
+    FeatureColorSpec,
+    FeatureSpec,
+    RgbCompositeSpec,
+} from "../simularium/types.js";
 import {
     COLORMAP_LUT_FLOATS,
     COLORMAP_NAN_INDEX,
     COLORMAP_ROW_ENTRIES,
     buildColormapLut,
+    isRgbCompositeSpec,
+    RgbChannelState,
 } from "./Colormaps.js";
 
 // Shares the level VisGeometry sets on this named logger.
@@ -57,8 +64,20 @@ export interface ColormapTypeState {
     nanColor: Color | null;
 }
 
+/**
+ * Per-type RGB composite state: the three channel specs resolved against the
+ * type's FeatureSpec list. Types in this map render by packing three features
+ * into one color per instance; they hold no LUT row.
+ */
+export interface RgbCompositeTypeState {
+    spec: RgbCompositeSpec;
+    channels: [RgbChannelState, RgbChannelState, RgbChannelState];
+}
+
 class ColorHandler {
     public agentTypeToColorId: Map<number, number>;
+    /** agentType -> RGB composite state. A type is in at most one of the two maps. */
+    private agentTypeToRgbComposite: Map<number, RgbCompositeTypeState>;
     private colorsData: Float32Array;
     /**
      * agentType -> colormap state, when the type is colormapped.
@@ -89,6 +108,7 @@ class ColorHandler {
         // so that typescript doesn't complain
         this.colorsData = new Float32Array(0);
         this.agentTypeToColormap = new Map<number, ColormapTypeState>();
+        this.agentTypeToRgbComposite = new Map<number, RgbCompositeTypeState>();
         this.agentTypeToFeatures = new Map<number, FeatureSpec[]>();
         this.lutAtlas = new Float32Array(0);
         this.lutAtlasRows = 0;
@@ -296,15 +316,17 @@ class ColorHandler {
      */
     private resolveRange(
         agentType: number,
-        spec: ColormapSpec,
-        featureIndex: number
+        featureIndex: number,
+        featureKey: string,
+        specMin?: number,
+        specMax?: number
     ): [number, number] {
         const feature = this.getFeaturesForType(agentType)[featureIndex];
-        const min = spec.min ?? feature?.min;
-        const max = spec.max ?? feature?.max;
+        const min = specMin ?? feature?.min;
+        const max = specMax ?? feature?.max;
         if (min === undefined || max === undefined) {
             logger.warn(
-                `Colormap for agent type ${agentType} on feature "${spec.featureKey}" ` +
+                `Colormap for agent type ${agentType} on feature "${featureKey}" ` +
                     `has no min/max, and the feature declares none. Using ` +
                     `[${DEFAULT_FEATURE_RANGE[0]}, ${DEFAULT_FEATURE_RANGE[1]}].`
             );
@@ -325,12 +347,16 @@ class ColorHandler {
      */
     public setColormapForType(
         agentType: number,
-        spec: ColormapSpec
+        spec: FeatureColorSpec
     ): {
         lutAtlas: Float32Array;
         lutAtlasRows: number;
+        /** -1 for an RGB composite, which holds no row */
         lutRow: number;
     } | null {
+        if (isRgbCompositeSpec(spec)) {
+            return this.setRgbCompositeForType(agentType, spec);
+        }
         const featureIndex = this.resolveFeatureIndex(
             agentType,
             spec.featureKey
@@ -346,7 +372,13 @@ class ColorHandler {
             );
             return null;
         }
-        const [min, max] = this.resolveRange(agentType, spec, featureIndex);
+        const [min, max] = this.resolveRange(
+            agentType,
+            featureIndex,
+            spec.featureKey,
+            spec.min,
+            spec.max
+        );
         const nanColor = spec.nanColor ? new Color(spec.nanColor) : null;
         const lut = buildColormapLut(spec);
         if (nanColor) {
@@ -359,6 +391,7 @@ class ColorHandler {
             lut[at + 2] = nanColor.b;
             lut[at + 3] = 1.0;
         }
+        this.agentTypeToRgbComposite.delete(agentType);
         const existing = this.agentTypeToColormap.get(agentType);
         const reusableRow = existing ? existing.lutRow : this.freeLutRows.pop();
         let lutRow: number;
@@ -399,6 +432,58 @@ class ColorHandler {
      * position and normal reads again.
      */
     public clearColormapForType(agentType: number): void {
+        this.agentTypeToRgbComposite.delete(agentType);
+        this.releaseLutRow(agentType);
+    }
+
+    /**
+     * Register an RGB composite for an agent type: each channel's feature key
+     * resolved to an index and a range, the same way a colormap's is. The type
+     * gives up any LUT row it held. Returns null, having warned and changed
+     * nothing, when the type does not declare one of the three keys.
+     */
+    private setRgbCompositeForType(
+        agentType: number,
+        spec: RgbCompositeSpec
+    ): { lutAtlas: Float32Array; lutAtlasRows: number; lutRow: number } | null {
+        const channelSpecs = [spec.red, spec.green, spec.blue];
+        const indices = channelSpecs.map((channel) =>
+            this.resolveFeatureIndex(agentType, channel.featureKey)
+        );
+        const missing = channelSpecs.filter((_, i) => indices[i] === -1);
+        if (missing.length > 0) {
+            const declared = this.getFeaturesForType(agentType)
+                .map((feature) => feature.key)
+                .join(", ");
+            logger.warn(
+                `Agent type ${agentType} does not declare ` +
+                    missing.map((c) => `"${c.featureKey}"`).join(", ") +
+                    `, so no RGB composite was registered for it. ` +
+                    `It declares: [${declared}].`
+            );
+            return null;
+        }
+        const channels = channelSpecs.map((channel, i) => {
+            const [min, max] = this.resolveRange(
+                agentType,
+                indices[i],
+                channel.featureKey,
+                channel.min,
+                channel.max
+            );
+            return { featureIndex: indices[i], min, max };
+        }) as [RgbChannelState, RgbChannelState, RgbChannelState];
+        this.releaseLutRow(agentType);
+        this.agentTypeToRgbComposite.set(agentType, { spec, channels });
+        return {
+            lutAtlas: this.lutAtlas,
+            lutAtlasRows: this.lutAtlasRows,
+            lutRow: -1,
+        };
+    }
+
+    /** Drop a type's LUT colormap, releasing its atlas row (see clearColormapForType). */
+    private releaseLutRow(agentType: number): void {
         const existing = this.agentTypeToColormap.get(agentType);
         if (!existing) {
             return;
@@ -421,9 +506,22 @@ class ColorHandler {
         return this.agentTypeToColormap.get(agentType) ?? null;
     }
 
-    /** True if any type currently has a colormap registered. */
+    /**
+     * Returns the RGB composite state for an agent type, or null if the type
+     * is not colored that way.
+     */
+    public getRgbCompositeInfoForType(
+        agentType: number
+    ): RgbCompositeTypeState | null {
+        return this.agentTypeToRgbComposite.get(agentType) ?? null;
+    }
+
+    /** True if any type is colored by its features, by LUT or RGB composite. */
     public hasAnyColormap(): boolean {
-        return this.agentTypeToColormap.size > 0;
+        return (
+            this.agentTypeToColormap.size > 0 ||
+            this.agentTypeToRgbComposite.size > 0
+        );
     }
 
     /**

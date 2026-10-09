@@ -13,6 +13,7 @@ import {
 } from "three";
 
 import RenderToBuffer from "./RenderToBuffer.js";
+import { RGB_COMPOSITE_LEVELS, RGB_COMPOSITE_SENTINEL } from "../Colormaps.js";
 
 class CompositePass {
     public pass: RenderToBuffer;
@@ -31,6 +32,8 @@ class CompositePass {
                 colormapAtlas: { value: null },
                 // (atlas width = 256, atlas rows = N). 0 rows => no colormaps active.
                 colormapAtlasSize: { value: new Vector2(0, 0) },
+                // 1 when any type is colored by its features (LUT or RGB composite)
+                featureOverridesActive: { value: 0 },
                 backgroundColor: { value: new Color(1, 1, 1) },
                 bgHCLoffset: bgHCLoffset
                     ? {
@@ -58,6 +61,9 @@ class CompositePass {
             uniform sampler2D posTex;
             uniform sampler2D colormapAtlas;
             uniform vec2 colormapAtlasSize; // (width, rows)
+            uniform float featureOverridesActive;
+            const float RGB_COMPOSITE_SENTINEL = ${RGB_COMPOSITE_SENTINEL}.0;
+            const float RGB_COMPOSITE_LEVELS = ${RGB_COMPOSITE_LEVELS}.0;
 
             uniform float zNear;
             uniform float zFar;
@@ -168,16 +174,23 @@ class CompositePass {
                 ivec2 ncols = textureSize(colorsBuffer, 0);
                 vec4 col = texelFetch(colorsBuffer, ivec2(agentColorIndex % ncols.x, 0), 0);
 
-                // Per-instance colormap override:
-                // gPos.w encodes the LUT row: 1.0 means "solid", >= 2.0 means "row = gPos.w - 2.0".
-                // gNormal.w carries the normalized feature value in [0,1].
-                // Both samples are inside the branches: a scene with no colormap
-                // reads neither texture, and a solid pixel in a colormapped
-                // scene reads only posTex.
-                if (colormapAtlasSize.y > 0.0) {
-                    float lutRowEncoded = texture(posTex, texCoords).w;
-                    if (lutRowEncoded >= 1.5) {
-                        int lutRow = int(lutRowEncoded - 2.0 + 0.5);
+                // Per-instance feature coloring. gPos.w encodes the mode:
+                // 1.0 solid, row + 2.0 for a colormap LUT row, or
+                // RGB_COMPOSITE_SENTINEL for three features packed into
+                // gNormal.w. Both reads stay inside the branch: a scene with
+                // no feature coloring touches neither texture, and a solid
+                // pixel in a colored scene reads only posTex.
+                if (featureOverridesActive > 0.5) {
+                    float modeEncoded = texture(posTex, texCoords).w;
+                    if (modeEncoded >= RGB_COMPOSITE_SENTINEL - 0.5) {
+                        // packRgbComposite: r * 16384 + g * 128 + b, 7 bits each.
+                        int packed = int(floor(texture(normalTex, texCoords).w + 0.5));
+                        int r = packed >> 14;
+                        int g = (packed >> 7) & 127;
+                        int b = packed & 127;
+                        col = vec4(vec3(float(r), float(g), float(b)) / RGB_COMPOSITE_LEVELS, 1.0);
+                    } else if (modeEncoded >= 1.5 && colormapAtlasSize.y > 0.0) {
+                        int lutRow = int(modeEncoded - 2.0 + 0.5);
                         float rawFeature = texture(normalTex, texCoords).w;
                         // Column 0 of every row is reserved for "not
                         // applicable" and holds the nanColor; the ramp starts
@@ -315,6 +328,13 @@ class CompositePass {
             lutAtlasRows
         );
         if (oldTex) oldTex.dispose();
+    }
+
+    /** Gate for the per-pixel feature-color branch in the fragment shader. */
+    public setFeatureOverridesActive(active: boolean): void {
+        this.pass.material.uniforms.featureOverridesActive.value = active
+            ? 1
+            : 0;
     }
 
     public setBgHueOffset(value: number): void {

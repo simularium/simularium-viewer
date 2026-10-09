@@ -12,7 +12,7 @@ import {
     FILE_STATUS_SUCCESS,
     FILE_STATUS_FAIL,
     PlotConfig,
-    ColormapSpec,
+    FeatureColorSpec,
 } from "../simularium/types.js";
 
 import { ClientSimulator } from "../simularium/ClientSimulator.js";
@@ -574,10 +574,11 @@ export default class SimulariumController {
     }
 
     /**
-     * Apply a colormap to the given agent type id. Agents of this type will
-     * be colored by sampling the colormap at their feature value.
+     * Color the given agent type by its features: a `ColormapSpec` samples a
+     * colormap at one feature value, an `RgbCompositeSpec` writes three
+     * features straight into the red, green and blue channels.
      */
-    public setColormapForType(agentType: number, spec: ColormapSpec): void {
+    public setColormapForType(agentType: number, spec: FeatureColorSpec): void {
         this.visGeometry?.setColormapForType(agentType, spec);
     }
 

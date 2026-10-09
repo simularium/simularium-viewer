@@ -122,14 +122,43 @@ export interface ColormapSpec {
     nanColor?: string;
 }
 
+/** One channel of an RGB composite: the feature that drives it and its range. */
+export interface RgbChannelSpec {
+    /** key of the FeatureSpec on this type to read for this channel */
+    featureKey: string;
+    /** value mapped to 0 for this channel; absent falls back to the feature's own min */
+    min?: number;
+    /** value mapped to 1 for this channel; see `min` */
+    max?: number;
+}
+
+/**
+ * Per-agent-type RGB composite (James Sharp's mode): three features, each
+ * normalized on its own range, written straight into the red, green and blue
+ * channels of the agent's color. There is no LUT, and no single legend bar can
+ * express the result; read it the way a three-channel fluorescence composite
+ * is read. A NaN or missing feature contributes zero to its channel. Each
+ * channel is quantized to RGB_COMPOSITE_LEVELS steps on the way to the GPU.
+ */
+export interface RgbCompositeSpec {
+    mode: "rgb";
+    red: RgbChannelSpec;
+    green: RgbChannelSpec;
+    blue: RgbChannelSpec;
+}
+
+/** Either way of coloring a type by its features. */
+export type FeatureColorSpec = ColormapSpec | RgbCompositeSpec;
+
 export interface AgentTypeVisData {
     displayType: GeometryDisplayType;
     url: string;
     color: string;
     /** the features agents of this type carry, in record order */
     features?: FeatureSpec[];
-    /** if set, agents of this type are rendered via colormap lookup */
-    colormap?: ColormapSpec;
+    /** if set, agents of this type are colored by their features, either
+     * through a colormap LUT or as an RGB composite */
+    colormap?: FeatureColorSpec;
 }
 
 export interface AgentDisplayDataWithGeometry {

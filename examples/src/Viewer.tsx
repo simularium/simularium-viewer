@@ -69,14 +69,28 @@ import "./style.css";
 // Bindings for the TEST_FEATURES demo simulator, derived from what the
 // simulator declares so the panel always opens in the trajectory's own state.
 const FEATURE_DEMO_BINDINGS: ColormapTypeBinding[] = POINT_TYPE_COLORMAPS.map(
-    (colormap, typeId) => ({
-        typeId,
-        label: `point${typeId}`,
-        features: POINT_FEATURE_SPECS,
-        initialFeatureKey: colormap.featureKey,
-        initialColormap: colormap.name ?? null,
-        nanColor: colormap.nanColor,
-    })
+    (colormap, typeId) =>
+        "mode" in colormap && colormap.mode === "rgb"
+            ? {
+                  typeId,
+                  label: `point${typeId}`,
+                  features: POINT_FEATURE_SPECS,
+                  initialFeatureKey: colormap.red.featureKey,
+                  initialColormap: "rgb",
+                  initialRgbKeys: [
+                      colormap.red.featureKey,
+                      colormap.green.featureKey,
+                      colormap.blue.featureKey,
+                  ],
+              }
+            : {
+                  typeId,
+                  label: `point${typeId}`,
+                  features: POINT_FEATURE_SPECS,
+                  initialFeatureKey: colormap.featureKey,
+                  initialColormap: colormap.name ?? null,
+                  nanColor: colormap.nanColor,
+              }
 );
 
 interface ViewerState {

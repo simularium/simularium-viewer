@@ -5,7 +5,7 @@ import { DEFAULT_CAMERA_SPEC_PERSPECTIVE } from "../constants.js";
 import { FrontEndError, ErrorLevel } from "./FrontEndError.js";
 import {
     AgentDisplayDataWithGeometry,
-    ColormapSpec,
+    FeatureColorSpec,
     FeatureSpec,
     TrajectoryFileInfo,
     TrajectoryFileInfoAny,
@@ -19,7 +19,7 @@ export interface AgentTypeVisDataPreProcessing {
     url?: string;
     color?: string;
     features?: FeatureSpec[];
-    colormap?: ColormapSpec;
+    colormap?: FeatureColorSpec;
     /** Dropped with a warning: superseded by `features` before v4 shipped. */
     featureNames?: string[];
 }

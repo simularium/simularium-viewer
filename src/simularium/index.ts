@@ -12,7 +12,10 @@ export type {
     CacheLog,
     ColormapName,
     ColormapSpec,
+    FeatureColorSpec,
     FeatureSpec,
+    RgbChannelSpec,
+    RgbCompositeSpec,
     FeatureType,
     RgbStop,
 } from "./types.js";

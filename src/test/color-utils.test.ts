@@ -12,8 +12,12 @@ import {
     COLORMAP_NAN_INDEX,
     COLORMAP_RAMP_OFFSET,
     COLORMAP_ROW_ENTRIES,
+    packRgbComposite,
+    RGB_COMPOSITE_LEVELS,
+    RGB_COMPOSITE_SENTINEL,
+    RgbChannelState,
 } from "../visGeometry/Colormaps.js";
-import { ColormapSpec } from "../simularium/types.js";
+import { ColormapSpec, RgbCompositeSpec } from "../simularium/types.js";
 import { Color } from "three";
 import jsLogger from "js-logger";
 import VisGeometry from "../visGeometry/index.js";
@@ -49,6 +53,14 @@ const handlerWithFeatures = (...agentTypes: number[]): ColorHandler => {
     agentTypes.forEach((t) => handler.setFeaturesForType(t, FEATURES));
     return handler;
 };
+
+const rgbSpec = (over: Partial<RgbCompositeSpec> = {}): RgbCompositeSpec => ({
+    mode: "rgb",
+    red: { featureKey: "volume", min: 0, max: 10 },
+    green: { featureKey: "height", min: 0, max: 1 },
+    blue: { featureKey: "volume", min: 0, max: 100 },
+    ...over,
+});
 
 const agentWithFeatures = (features: number[]): AgentData =>
     ({ ...VisGeometry.getNullAgent(), type: 7, features } as AgentData);
@@ -500,6 +512,164 @@ describe("VisGeometry color-utils", () => {
             expect(lutAtlas[at + 0]).toBeCloseTo(bottom[0], 5);
             expect(lutAtlas[at + 1]).toBeCloseTo(bottom[1], 5);
             expect(lutAtlas[at + 2]).toBeCloseTo(bottom[2], 5);
+        });
+    });
+
+    describe("packRgbComposite", () => {
+        const unit = (featureIndex: number): RgbChannelState => ({
+            featureIndex,
+            min: 0,
+            max: 1,
+        });
+        const channels: [RgbChannelState, RgbChannelState, RgbChannelState] = [
+            unit(0),
+            unit(1),
+            unit(2),
+        ];
+        const L = RGB_COMPOSITE_LEVELS;
+
+        test("full scale on every channel packs to the maximum", () => {
+            expect(packRgbComposite([1, 1, 1], channels)).toBe(
+                L * 16384 + L * 128 + L
+            );
+        });
+
+        test("each channel lands in its own bit field", () => {
+            expect(packRgbComposite([1, 0, 0], channels)).toBe(L * 16384);
+            expect(packRgbComposite([0, 1, 0], channels)).toBe(L * 128);
+            expect(packRgbComposite([0, 0, 1], channels)).toBe(L);
+        });
+
+        test("values normalize on each channel's own range and clamp", () => {
+            const wide: [RgbChannelState, RgbChannelState, RgbChannelState] = [
+                { featureIndex: 0, min: 0, max: 10 },
+                unit(1),
+                unit(2),
+            ];
+            // 5 of 10 is half scale; 50 of 10 clamps to full; -5 clamps to 0
+            expect(packRgbComposite([5, 0, 0], wide)).toBe(
+                Math.round(0.5 * L) * 16384
+            );
+            expect(packRgbComposite([50, 0, 0], wide)).toBe(L * 16384);
+            expect(packRgbComposite([-5, 0, 0], wide)).toBe(0);
+        });
+
+        test("NaN, Infinity and a missing feature contribute zero", () => {
+            expect(packRgbComposite([NaN, 1, 1], channels)).toBe(L * 128 + L);
+            expect(packRgbComposite([1, Infinity, 1], channels)).toBe(
+                L * 16384 + L
+            );
+            expect(packRgbComposite([1, 1], channels)).toBe(
+                L * 16384 + L * 128
+            );
+        });
+
+        test("the packed value stays below 2^21, where float32 is exact", () => {
+            expect(packRgbComposite([1, 1, 1], channels)).toBeLessThan(2 ** 21);
+        });
+    });
+
+    describe("ColorHandler RGB composite mode", () => {
+        test("registers channels resolved to indices and ranges, holding no row", () => {
+            const handler = handlerWithFeatures(7);
+            const result = registered(handler.setColormapForType(7, rgbSpec()));
+            expect(result.lutRow).toBe(-1);
+            expect(result.lutAtlasRows).toBe(0);
+            const info = handler.getRgbCompositeInfoForType(7);
+            expect(info?.channels).toEqual([
+                { featureIndex: 0, min: 0, max: 10 },
+                { featureIndex: 1, min: 0, max: 1 },
+                { featureIndex: 0, min: 0, max: 100 },
+            ]);
+            expect(handler.getColormapInfoForType(7)).toBeNull();
+            expect(handler.hasAnyColormap()).toBe(true);
+        });
+
+        test("an unknown channel key warns and registers nothing", () => {
+            const warn = warnSpy();
+            const handler = handlerWithFeatures(7);
+            const result = handler.setColormapForType(
+                7,
+                rgbSpec({ green: { featureKey: "nope" } })
+            );
+            expect(result).toBeNull();
+            expect(handler.getRgbCompositeInfoForType(7)).toBeNull();
+            expect(handler.hasAnyColormap()).toBe(false);
+            expect(warn).toHaveBeenCalledTimes(1);
+            expect(warn.mock.calls[0][0]).toContain('"nope"');
+            warn.mockRestore();
+        });
+
+        test("a channel without a range falls back to the feature's own", () => {
+            const handler = new ColorHandler();
+            handler.setFeaturesForType(7, [
+                { key: "volume", min: 2, max: 4 },
+                { key: "height" },
+            ]);
+            registered(
+                handler.setColormapForType(
+                    7,
+                    rgbSpec({
+                        red: { featureKey: "volume" },
+                        green: { featureKey: "volume" },
+                        blue: { featureKey: "volume" },
+                    })
+                )
+            );
+            const info = handler.getRgbCompositeInfoForType(7);
+            expect(info?.channels[0]).toEqual({
+                featureIndex: 0,
+                min: 2,
+                max: 4,
+            });
+        });
+
+        test("switching a type from LUT to RGB releases its atlas row", () => {
+            const handler = handlerWithFeatures(7);
+            handler.setColormapForType(7, spec());
+            expect(handler.getLutAtlas().lutAtlasRows).toBe(1);
+            registered(handler.setColormapForType(7, rgbSpec()));
+            expect(handler.getColormapInfoForType(7)).toBeNull();
+            expect(handler.getLutAtlas().lutAtlasRows).toBe(0);
+        });
+
+        test("switching a type from RGB to LUT drops the composite", () => {
+            const handler = handlerWithFeatures(7);
+            handler.setColormapForType(7, rgbSpec());
+            registered(handler.setColormapForType(7, spec()));
+            expect(handler.getRgbCompositeInfoForType(7)).toBeNull();
+            expect(handler.getColormapInfoForType(7)?.lutRow).toBe(0);
+        });
+
+        test("clearColormapForType removes the composite", () => {
+            const handler = handlerWithFeatures(7);
+            handler.setColormapForType(7, rgbSpec());
+            handler.clearColormapForType(7);
+            expect(handler.getRgbCompositeInfoForType(7)).toBeNull();
+            expect(handler.hasAnyColormap()).toBe(false);
+        });
+    });
+
+    describe("VisGeometry.getInstanceFeature for an RGB composite", () => {
+        test("returns the packed channels and the sentinel row", () => {
+            const vg = new VisGeometry(jsLogger.OFF);
+            vg.colorHandler.setFeaturesForType(7, FEATURES);
+            vg.colorHandler.setColormapForType(7, rgbSpec());
+            // red: 5 of [0,10] = half; green: 1 of [0,1] = full; blue: 5 of [0,100]
+            const expected = packRgbComposite(
+                [5, 1],
+                [
+                    { featureIndex: 0, min: 0, max: 10 },
+                    { featureIndex: 1, min: 0, max: 1 },
+                    { featureIndex: 0, min: 0, max: 100 },
+                ]
+            );
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const result = (vg as any).getInstanceFeature(
+                7,
+                agentWithFeatures([5, 1])
+            );
+            expect(result).toEqual([expected, RGB_COMPOSITE_SENTINEL]);
         });
     });
 

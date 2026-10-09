@@ -299,6 +299,11 @@ class SimulariumRenderer {
         this.compositePass.updateColors(numColors, colorsData);
     }
 
+    /** Whether any instance carries a feature color (LUT row or RGB composite). */
+    public setFeatureOverridesActive(active: boolean): void {
+        this.compositePass.setFeatureOverridesActive(active);
+    }
+
     public updateColormapAtlas(
         lutWidth: number,
         lutAtlasRows: number,

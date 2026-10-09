@@ -1,8 +1,8 @@
 import {
     IClientSimulatorImpl,
     ClientMessageEnum,
-    ColormapSpec,
     EncodedTypeMapping,
+    FeatureColorSpec,
     FeatureSpec,
     TrajectoryFileInfo,
     VisDataMessage,
@@ -44,17 +44,26 @@ export const POINT_FEATURE_SPECS: FeatureSpec[] = [
  * than only the first. Type i gets entry i.
  *
  * Deliberately a different feature and ramp per type, so several shapes are
- * on screen at once, including the moving wave on type 1. Ranges are left off so they come from the
+ * on screen at once, including the moving wave on type 1 and an RGB
+ * composite on type 2. Ranges are left off so they come from the
  * FeatureSpec above. Only the last declares a nanColor, so its "not
  * applicable" agents go magenta while the others fall back to solid.
  *
  * Exported so the example UI starts in the state the trajectory actually
  * declares instead of a copy that can disagree with it.
  */
-export const POINT_TYPE_COLORMAPS: ColormapSpec[] = [
+export const POINT_TYPE_COLORMAPS: FeatureColorSpec[] = [
     { name: "viridis", featureKey: "distance" },
     { name: "inferno", featureKey: "wave" },
-    { name: "magma", featureKey: "height" },
+    // James Sharp's mode: three features straight into R, G and B. Red
+    // brightens with distance from the centre, green flashes as the wave
+    // passes, blue pulses with the oscillation (and is 0 on the NaN agents).
+    {
+        mode: "rgb",
+        red: { featureKey: "distance" },
+        green: { featureKey: "wave" },
+        blue: { featureKey: "oscillation" },
+    },
     { name: "turbo", featureKey: "angle", nanColor: "#ff00ff" },
 ];
 

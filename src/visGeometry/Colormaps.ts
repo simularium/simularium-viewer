@@ -1,4 +1,10 @@
-import { ColormapName, ColormapSpec, RgbStop } from "../simularium/types.js";
+import {
+    ColormapName,
+    ColormapSpec,
+    FeatureColorSpec,
+    RgbCompositeSpec,
+    RgbStop,
+} from "../simularium/types.js";
 
 /**
  * Built-in colormaps and helpers for converting a `ColormapSpec` into a
@@ -183,4 +189,55 @@ export function sampleColormap(
     const idx =
         COLORMAP_RAMP_OFFSET + Math.round(clamped * (COLORMAP_LUT_SIZE - 1));
     return [lut[idx * 4 + 0], lut[idx * 4 + 1], lut[idx * 4 + 2]];
+}
+
+/**
+ * Steps per channel for the packed RGB composite: 7 bits. Three channels then
+ * fit in an integer below 2^21, where float32 is exact to 0.25, so the value
+ * survives the instance attribute, varying interpolation and the float
+ * G-buffer, and the shader's rounding recovers it bit for bit.
+ */
+export const RGB_COMPOSITE_LEVELS = 127;
+
+/**
+ * The `gPos.w` value marking an instance as RGB composite. The other encodings
+ * are 1.0 for solid and row + 2.0 for a LUT row; this sits far above any row.
+ * SSAO and blur read `w >= 1.0` as "geometry here", which this satisfies.
+ */
+export const RGB_COMPOSITE_SENTINEL = 1000000;
+
+export function isRgbCompositeSpec(
+    spec: FeatureColorSpec
+): spec is RgbCompositeSpec {
+    return (spec as RgbCompositeSpec).mode === "rgb";
+}
+
+/** A channel's feature key resolved to an index, with its display range. */
+export interface RgbChannelState {
+    featureIndex: number;
+    min: number;
+    max: number;
+}
+
+/**
+ * Pack three channels into the one float the renderer carries per instance:
+ * `r * 16384 + g * 128 + b`, each channel quantized to RGB_COMPOSITE_LEVELS.
+ * NaN, Infinity and a missing feature contribute 0 to their channel; values
+ * outside the range clamp. The composite pass unpacks it with integer shifts.
+ */
+export function packRgbComposite(
+    features: number[],
+    channels: [RgbChannelState, RgbChannelState, RgbChannelState]
+): number {
+    const quantize = (channel: RgbChannelState): number => {
+        const v = features[channel.featureIndex];
+        if (!Number.isFinite(v)) {
+            return 0;
+        }
+        const range = channel.max - channel.min;
+        const t = range !== 0 ? (v - channel.min) / range : 0;
+        return Math.round(Math.max(0, Math.min(1, t)) * RGB_COMPOSITE_LEVELS);
+    };
+    const [r, g, b] = channels.map(quantize);
+    return r * 16384 + g * 128 + b;
 }

@@ -48,7 +48,7 @@ import {
     AgentDisplayDataWithGeometry,
     CachedFrame,
     CameraSpec,
-    ColormapSpec,
+    FeatureColorSpec,
     Coordinates3d,
     EncodedTypeMapping,
     PerspectiveCameraSpec,
@@ -73,6 +73,7 @@ import {
     getNextAgentOffset,
     nullCachedFrame,
 } from "../util.js";
+import { packRgbComposite, RGB_COMPOSITE_SENTINEL } from "./Colormaps.js";
 import ColorHandler from "./ColorHandler.js";
 
 const MAX_PATH_LEN = 32;
@@ -1167,13 +1168,19 @@ class VisGeometry {
         const { lutAtlas, lutAtlasRows, lutWidth } =
             this.colorHandler.getLutAtlas();
         this.renderer.updateColormapAtlas(lutWidth, lutAtlasRows, lutAtlas);
+        // An RGB composite type needs the composite pass to read the feature
+        // channels even when no LUT row exists, so the gate is "any feature
+        // coloring", not "any atlas row".
+        this.renderer.setFeatureOverridesActive(
+            this.colorHandler.hasAnyColormap()
+        );
     }
 
     /**
      * Apply a colormap to the given agent type. Does nothing, having warned,
      * if the type does not declare a feature with `spec.featureKey`.
      */
-    public setColormapForType(agentType: number, spec: ColormapSpec): void {
+    public setColormapForType(agentType: number, spec: FeatureColorSpec): void {
         if (!this.colorHandler.setColormapForType(agentType, spec)) {
             return;
         }
@@ -1521,6 +1528,15 @@ class VisGeometry {
         typeId: number,
         agentData: AgentData
     ): [number, number] {
+        const rgb = this.colorHandler.getRgbCompositeInfoForType(typeId);
+        if (rgb) {
+            // Three channels packed into the feature slot; the sentinel in the
+            // row slot tells the composite pass to unpack rather than look up.
+            return [
+                packRgbComposite(agentData.features, rgb.channels),
+                RGB_COMPOSITE_SENTINEL,
+            ];
+        }
         const cm = this.colorHandler.getColormapInfoForType(typeId);
         if (!cm) return [0, 1];
         const v = agentData.features[cm.featureIndex];
