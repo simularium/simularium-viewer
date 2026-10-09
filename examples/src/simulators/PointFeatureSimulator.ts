@@ -15,7 +15,10 @@ import {
  * geometric so that a colormap over them has an obvious shape on screen and a
  * wrong mapping is easy to spot: a radial gradient from the centre, a linear
  * ramp along an axis, and an azimuth that wraps all the way around, which
- * shows where the ends of a cyclic-looking ramp actually meet.
+ * shows where the ends of a cyclic-looking ramp actually meet. "wave" is the
+ * one that is not a property of where an agent sits: a band sweeping across
+ * the box along X, so an agent reads as on while the front passes over it and
+ * off otherwise, the way a signal or a state change would.
  *
  * Exported so the example UI builds its pickers from the same list the
  * simulator writes, rather than a copy that can drift.
@@ -32,6 +35,7 @@ export const POINT_FEATURE_SPECS: FeatureSpec[] = [
     { key: "height", name: "Height (Y)", unit: "um", min: -6, max: 6 },
     { key: "angle", name: "Azimuth around Y", unit: "deg", min: 0, max: 360 },
     { key: "oscillation", name: "Oscillation", min: 0, max: 1 },
+    { key: "wave", name: "Wave front", min: 0, max: 1 },
 ];
 
 /**
@@ -39,8 +43,8 @@ export const POINT_FEATURE_SPECS: FeatureSpec[] = [
  * load path registers all of them (and therefore several atlas rows) rather
  * than only the first. Type i gets entry i.
  *
- * Deliberately a different feature and ramp per type, so all four gradient
- * shapes are on screen at once. Ranges are left off so they come from the
+ * Deliberately a different feature and ramp per type, so several shapes are
+ * on screen at once, including the moving wave on type 1. Ranges are left off so they come from the
  * FeatureSpec above. Only the last declares a nanColor, so its "not
  * applicable" agents go magenta while the others fall back to solid.
  *
@@ -49,7 +53,7 @@ export const POINT_FEATURE_SPECS: FeatureSpec[] = [
  */
 export const POINT_TYPE_COLORMAPS: ColormapSpec[] = [
     { name: "viridis", featureKey: "distance" },
-    { name: "plasma", featureKey: "x" },
+    { name: "inferno", featureKey: "wave" },
     { name: "magma", featureKey: "height" },
     { name: "turbo", featureKey: "angle", nanColor: "#ff00ff" },
 ];
@@ -94,6 +98,11 @@ export default class PointFeatureSimulator implements IClientSimulatorImpl {
         }
         // Smoothly varying oscillation feature in [0,1]. Period ~250 frames.
         const t = (this.currentFrame * (Math.PI * 2)) / 250;
+        // A wave front sweeping along X across the whole box every 120 frames.
+        // The band is 1 um wide with a steep edge (quartic falloff), so the
+        // feature is ~1 inside it and 0 outside: an on/off signal that moves.
+        const waveFront = -6 + ((this.currentFrame % 120) / 120) * 12;
+        const waveHalfWidth = 1.0;
         const agentData: number[] = [];
         for (let ii = 0; ii < this.nPoints; ++ii) {
             const x = this.pointsData[ii * 3 + 0];
@@ -108,6 +117,10 @@ export default class PointFeatureSimulator implements IClientSimulatorImpl {
             // non-finite.
             const oscillation =
                 ii % 7 === 0 ? NaN : 0.5 + 0.5 * Math.sin(t + this.phase[ii]);
+            const wave = Math.max(
+                0,
+                1 - Math.pow((x - waveFront) / waveHalfWidth, 4)
+            );
 
             agentData.push(VisTypes.ID_VIS_TYPE_DEFAULT); // vis type
             agentData.push(ii); // instance id
@@ -127,6 +140,7 @@ export default class PointFeatureSimulator implements IClientSimulatorImpl {
             agentData.push(y);
             agentData.push(angle);
             agentData.push(oscillation);
+            agentData.push(wave);
         }
         const frameData: VisDataMessage = {
             msgType: ClientMessageEnum.ID_VIS_DATA_ARRIVE,
