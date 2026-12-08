@@ -95,31 +95,6 @@ class Viewer extends React.Component {
     }
 ```
 
-## Run an example app locally
-
-1. Run `npm run install-examples` to install the dependencies.
-2. Run `npm start`
-3. Navigate to `http://localhost:8080`
-
-This will run the example in `/examples/src/`, demonstrating the viewer's functionality.
-
----
-
-## Quick Start
-
-| script        | comments                                                                                                                                                                                                              |
-| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| build         | create ES module build                                                                                                                                                                                                |
-| clean         | remove generated artifacts                                                                                                                                                                                            |
-| generateTypes | generate type declarations                                                                                                                                                                                            |
-| lint          | run eslint on `src` directory                                                                                                                                                                                         |
-| transpileES   | run babel on `src` directory; _do not_ transpile `import/export` statements for an ES module compatible build (used by bundlers for tree-shaking)                                                                     |
-| test          | run `vitest`; searches for any files matching the pattern "src/\*_/_.test.js"                                                                                                                                         |
-| typeCheck     | run `tsc` in type-check only mode                                                                                                                                                                                     |
-| start         | runs an example app from `examples` for testing. Runs at `localhost:8080`. Use `--localserver` to run backend locally. With no flags, this script will default to using the staging octopus server as backend |
-
----
-
 ## Development
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for information related to developing the code.
+This package is developed in the [simularium-viewer](https://github.com/simularium/simularium-viewer) repository, alongside a test bed app for trying it out locally. See the [repository README](https://github.com/simularium/simularium-viewer#readme) for setup and the [contributing guide](https://github.com/simularium/simularium-viewer/blob/main/CONTRIBUTING.md) for how to contribute.

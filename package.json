@@ -1,0 +1,42 @@
+{
+    "name": "simularium-viewer-workspace",
+    "private": true,
+    "description": "Workspace root for @aics/simularium-viewer (packages/viewer) and its test bed (apps/testbed).",
+    "type": "module",
+    "packageManager": "pnpm@12.26.0",
+    "engines": {
+        "node": ">=22.12.0"
+    },
+    "scripts": {
+        "start": "pnpm build && pnpm --parallel --filter @aics/simularium-viewer --filter testbed_viewer run dev",
+        "start:localserver": "cross-env SIMULARIUM_LOCAL_BACKEND=true pnpm start",
+        "build": "pnpm --filter @aics/simularium-viewer run build",
+        "gh-build": "pnpm build && pnpm --filter testbed_viewer run build",
+        "test": "pnpm --filter @aics/simularium-viewer run test",
+        "coverage": "pnpm --filter @aics/simularium-viewer run coverage",
+        "typeCheck": "pnpm --filter @aics/simularium-viewer run typeCheck",
+        "lint": "eslint packages/viewer/src",
+        "all-checks": "pnpm lint && pnpm test && pnpm typeCheck",
+        "release": "node scripts/release.mjs",
+        "prepare": "lefthook install"
+    },
+    "repository": {
+        "type": "git",
+        "url": "https://github.com/simularium/simularium-viewer.git"
+    },
+    "license": "MIT",
+    "devDependencies": {
+        "@eslint/eslintrc": "^3.2.0",
+        "@eslint/js": "^9.15.0",
+        "@typescript-eslint/eslint-plugin": "~8.73.0",
+        "@typescript-eslint/parser": "~8.73.0",
+        "auto-changelog": "^2.3.0",
+        "cross-env": "7.0.3",
+        "eslint": "^9.15.0",
+        "eslint-plugin-react": "^7.37.2",
+        "globals": "^15.12.0",
+        "lefthook": "^2.3.2",
+        "prettier": "^2.2.1",
+        "typescript": "^5.6.2"
+    }
+}

@@ -2,8 +2,6 @@
 # For more information see: https://help.github.com/actions/language-and-framework-guides/using-nodejs-with-github-actions
 
 name: Node.js CI
-env:
-    NODE_VERSION: "24"
 
 on: [push]
 
@@ -23,9 +21,12 @@ jobs:
             - name: Setup Node
               uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 #v6.2.0
               with:
-                  node-version: ${{env.NODE_VERSION}}
-            - run: npm ci
-            - run: npm run lint --if-present
+                  node-version-file: .nvmrc
+            - name: Install pnpm
+              # Version comes from the packageManager field in package.json
+              run: npm install -g "$(node -p "require('./package.json').packageManager")"
+            - run: pnpm install --frozen-lockfile
+            - run: pnpm lint
     test:
         name: Unit Test
         runs-on: ubuntu-latest
@@ -34,9 +35,12 @@ jobs:
             - name: Setup Node
               uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 #v6.2.0
               with:
-                  node-version: ${{env.NODE_VERSION}}
-            - run: npm ci
-            - run: npm test --if-present
+                  node-version-file: .nvmrc
+            - name: Install pnpm
+              # Version comes from the packageManager field in package.json
+              run: npm install -g "$(node -p "require('./package.json').packageManager")"
+            - run: pnpm install --frozen-lockfile
+            - run: pnpm test
     typeCheck:
         name: Type Check
         runs-on: ubuntu-latest
@@ -45,11 +49,12 @@ jobs:
             - name: Setup Node
               uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 #v6.2.0
               with:
-                  node-version: ${{env.NODE_VERSION}}
-            - run: npm ci
-            - run: cd examples && npm ci
-            - run: npm run generateTypes
-            - run: npm run typeCheck --if-present
+                  node-version-file: .nvmrc
+            - name: Install pnpm
+              # Version comes from the packageManager field in package.json
+              run: npm install -g "$(node -p "require('./package.json').packageManager")"
+            - run: pnpm install --frozen-lockfile
+            - run: pnpm typeCheck
 
     publish-dev:
         if: github.ref == 'refs/heads/main'
@@ -61,17 +66,20 @@ jobs:
             - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 #4.3.1
             - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 #v6.2.0
               with:
-                  node-version: ${{env.NODE_VERSION}}
-            - run: npm ci
-            - run: npm run build
-            - run: mkdir dev-build
-            - run: npm run copy-build
+                  node-version-file: .nvmrc
+            - name: Install pnpm
+              # Version comes from the packageManager field in package.json
+              run: npm install -g "$(node -p "require('./package.json').packageManager")"
+            - run: pnpm install --frozen-lockfile
+            - run: pnpm build
+            - run: mkdir packages/viewer/dev-build
+            - run: pnpm --filter @aics/simularium-viewer run copy-build
             - name: Push to branch
               uses: moodiest/push-to-branch-action@develop
               env:
                   REPO: self
                   BRANCH: build
-                  FOLDER: dev-build
+                  FOLDER: packages/viewer/dev-build
                   GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
     publish-stable:
@@ -82,9 +90,15 @@ jobs:
             - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 #4.3.1
             - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 #v6.2.0
               with:
-                  node-version: ${{env.NODE_VERSION}}
+                  node-version-file: .nvmrc
                   registry-url: https://registry.npmjs.org/
                   package-manager-cache: false # Do not cache when publishing to prevent cache pollution attacks
-            - run: npm ci
-            - run: npm run build
+            - name: Install pnpm
+              # Version comes from the packageManager field in package.json
+              run: npm install -g "$(node -p "require('./package.json').packageManager")"
+            - run: pnpm install --frozen-lockfile
+            - run: pnpm build
+            # Publish with npm from the package directory. The tarball is built from
+            # packages/viewer only; npm is kept here for Trusted Publisher (OIDC) support.
             - run: npm publish --provenance  # Provenance required for Trusted Publishers
+              working-directory: packages/viewer

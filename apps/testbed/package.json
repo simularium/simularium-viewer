@@ -1,22 +1,23 @@
 {
     "name": "testbed_viewer",
     "version": "1.0.0",
-    "description": "",
-    "main": "index.js",
+    "private": true,
+    "description": "Test bed app for @aics/simularium-viewer",
     "type": "module",
     "scripts": {
-        "serve-example": "vite --config ./vite.config.ts",
-        "prebuild-example": "npm install",
-        "build-example": "vite build --config ./vite.config.ts",
-        "test": "echo \"Error: no test specified\" && exit 1"
+        "dev": "vite --config ./vite.config.ts",
+        "build": "vite build --config ./vite.config.ts"
     },
-    "author": "",
-    "license": "ISC",
+    "license": "MIT",
     "dependencies": {
-        "@aics/simularium-viewer": "file:../",
+        "@aics/simularium-viewer": "workspace:*",
         "detect-collisions": "^9.2.3",
+        "lodash": "^4.17.21",
         "react": "^18.2.0",
-        "react-dom": "^18.2.0"
+        "react-dom": "^18.2.0",
+        "three": "^0.171.0",
+        "tweakpane": "^3.0.7",
+        "uuid": "^14.0.3"
     },
     "devDependencies": {
         "@vitejs/plugin-react": "4.3.4",
