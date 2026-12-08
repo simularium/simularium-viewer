@@ -54,7 +54,6 @@
     "devDependencies": {
         "@babel/cli": "^7.23.4",
         "@babel/core": "^7.23.5",
-        "@babel/plugin-syntax-jsx": "^7.25.9",
         "@babel/plugin-transform-class-properties": "^7.23.3",
         "@babel/preset-env": "^7.23.5",
         "@babel/preset-react": "^7.23.3",
@@ -69,30 +68,23 @@
         "@typescript-eslint/eslint-plugin": "~8.73.0",
         "@typescript-eslint/parser": "~8.73.0",
         "@vitest/coverage-v8": "^4.1.4",
-        "acorn": "^8.7.0",
         "auto-changelog": "^2.3.0",
-        "babel-loader": "~8.2.2",
         "babel-plugin-const-enum": "^1.1.0",
         "blob-polyfill": "^6.0.20211015",
         "copyfiles": "^2.4.1",
         "cross-env": "7.0.3",
-        "esbuild": "^0.28.1",
-        "eslint-config-prettier": "^9.1.0",
         "eslint-plugin-react": "^7.37.2",
         "globals": "^15.12.0",
         "husky": "^1.3.1",
         "jsdom": "^25.0.1",
         "lint-staged": "^10.5.4",
         "npm-run-all": "^4.1.5",
-        "nyc": "~15.0",
         "postcss": "^8.2.10",
         "postcss-cli": "^8.3.1",
         "postcss-preset-env": "^11.2.1",
         "prettier": "^2.2.1",
         "react": "^18.2.0",
         "react-dom": "^18.2.0",
-        "rimraf": "^6.0.1",
-        "ts-node": "~10.1.0",
         "typescript": "^5.6.2",
         "vitest": "^4.1.4"
     },
@@ -103,7 +95,6 @@
     "dependencies": {
         "@babel/plugin-transform-runtime": "^7.23.6",
         "@babel/runtime": "^7.23.6",
-        "@fortawesome/fontawesome-free": "^5.15.2",
         "@fortawesome/fontawesome-svg-core": "~1.2.34",
         "@fortawesome/free-solid-svg-icons": "^5.15.2",
         "@fortawesome/react-fontawesome": "^0.1.14",
@@ -116,6 +107,7 @@
         "parse-pdb": "^1.0.0",
         "si-prefix": "^0.2.0",
         "three": "^0.171.0",
-        "tweakpane": "^3.0.7"
+        "tweakpane": "^3.0.7",
+        "uuid": "^14.0.3"
     }
 }

@@ -16,7 +16,7 @@ const compat = new FlatCompat({
 });
 
 export default [{
-    ignores: ["examples/webpack.dev.js", "**/.eslintrc.js", "**/babel.config.js"],
+    ignores: ["**/.eslintrc.js"],
 }, ...compat.extends("plugin:@typescript-eslint/recommended", "plugin:react/recommended"), {
     plugins: {
         "@typescript-eslint": typescriptEslint,
@@ -25,7 +25,6 @@ export default [{
 
     languageOptions: {
         globals: {
-            ...globals.mocha,
             ...globals.browser,
         },
 
