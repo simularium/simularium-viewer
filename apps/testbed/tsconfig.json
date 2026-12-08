@@ -6,8 +6,7 @@
         "downlevelIteration": true,
         "baseUrl": ".",
         "paths": {
-            "@aics/simularium-viewer": ["../../packages/viewer/type-declarations"],
-            "@aics/simularium-viewer/*": ["../../packages/viewer/type-declarations/*"]
+            "@aics/simularium-viewer": ["../../packages/viewer/src/index.ts"]
         }
     }
 }

@@ -50,15 +50,15 @@ Run these from the repository root with `pnpm <script>`.
 
 | script            | comments                                                                                                                             |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| start             | builds the viewer, then runs the example app from `apps/testbed` at `localhost:8080` and rebuilds the viewer when its source changes. Uses the staging octopus server as backend |
+| start             | runs the example app from `apps/testbed` at `localhost:8080`. It uses the viewer source directly, so changes to the viewer show up without a build. Uses the staging octopus server as backend |
 | start:localserver | the same as `start`, with the example app pointed at a backend running locally                                                       |
-| build             | create the ES module build of the viewer in `packages/viewer/es`, with type declarations in `packages/viewer/type-declarations`       |
+| build             | build the viewer with Vite into `packages/viewer/es`, with type declarations from `tsc` in `packages/viewer/type-declarations`        |
 | lint              | run eslint on `packages/viewer/src`                                                                                                  |
 | test              | run `vitest` on the viewer                                                                                                           |
 | coverage          | run `vitest` with a coverage report                                                                                                  |
 | typeCheck         | run `tsc` in type-check only mode                                                                                                    |
 | all-checks        | run lint, test and typeCheck                                                                                                         |
-| gh-build          | build the viewer and the example app, for the GitHub Pages deploy                                                                    |
+| gh-build          | build the example app into `apps/testbed/dist`, for the GitHub Pages deploy                                                          |
 | release           | bump the viewer version, update `CHANGELOG.md`, commit and tag. See [CONTRIBUTING.md](CONTRIBUTING.md#publishing)                    |
 
 ---
