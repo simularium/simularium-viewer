@@ -86,7 +86,10 @@ describe("binary simularium files", () => {
     });
     test("it throws when a spatial data block is missing", () => {
         const json = '{"foo":"bar"}';
-        const buffer = makeBinary([pad(new TextEncoder().encode(json))], [1]);
+        const buffer = makeBinary(
+            [pad(new TextEncoder().encode(json).buffer)],
+            [1]
+        );
         const file = new Blob([buffer]);
         return BinaryFileReader.isBinarySimulariumFile(file).then(
             (isBinary) => {
@@ -112,9 +115,9 @@ describe("binary simularium files", () => {
         const plotData = JSON.stringify({ data: { baz: "bat" } });
         const buffer = makeBinary(
             [
-                pad(new TextEncoder().encode(JSON.stringify(tjijson))),
+                pad(new TextEncoder().encode(JSON.stringify(tjijson)).buffer),
                 pad(new ArrayBuffer(8)),
-                pad(new TextEncoder().encode(plotData)),
+                pad(new TextEncoder().encode(plotData).buffer),
             ],
             [1, 3, 2]
         );

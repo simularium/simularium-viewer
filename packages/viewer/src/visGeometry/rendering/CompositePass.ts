@@ -229,7 +229,9 @@ class CompositePass {
     // colorsData is a Float32Array of rgba
     public updateColors(numColors: number, colorsData: Float32Array): void {
         this.pass.material.uniforms.colorsBuffer.value = new DataTexture(
-            colorsData,
+            // three's types want an ArrayBuffer-backed array, which rules out
+            // a SharedArrayBuffer. The colors never come from one.
+            colorsData as Float32Array<ArrayBuffer>,
             numColors,
             1,
             RGBAFormat,
