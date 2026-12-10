@@ -171,7 +171,9 @@ export default class KMeans {
         const selected: Set<number> = new Set();
         while (
             selected.add(Math.floor(Math.random() * numItems) | 0).size < k
-        ) {}
+        ) {
+            // keep adding random indices until there are k distinct ones
+        }
         const items: number[] = [...selected];
 
         const means = new Float32Array(k * 3);

@@ -30,7 +30,7 @@ class BindingInstance extends Circle {
         this.kOff = kOff;
     }
 
-    public resolveCollision(other, overlapV, system) {
+    public resolveCollision(other, overlapV, _system) {
         this.adjust(other, overlapV);
     }
 
@@ -38,7 +38,7 @@ class BindingInstance extends Circle {
         return this.child == other || other.child == this;
     }
 
-    private move(x, y) {
+    private moveBy(x, y) {
         this.setPosition(this.pos.x + x, this.pos.y + y);
         if (this.child) {
             this.child.setPosition(this.child.pos.x + x, this.child.pos.y + y);
@@ -48,9 +48,9 @@ class BindingInstance extends Circle {
     private adjust(other, overlapV) {
         const { x, y } = overlapV;
         if (!this.bound) {
-            this.move(-x, -y);
+            this.moveBy(-x, -y);
         } else if (!other.bound) {
-            other.move(-x, -y);
+            other.moveBy(-x, -y);
         } else {
             //TODO: find parent and move the parent
         }
@@ -90,8 +90,8 @@ class BindingInstance extends Circle {
         const amplitude = Math.sqrt(2 * diffusionCoefficient) * timeFactor;
         let xStep = random(-amplitude, amplitude, true);
         let yStep = random(-amplitude, amplitude, true);
-        let posX = this.pos.x + xStep;
-        let posY = this.pos.y + yStep;
+        const posX = this.pos.x + xStep;
+        const posY = this.pos.y + yStep;
         const edge = size / 2;
 
         if (posX > edge + this.r) {
@@ -250,7 +250,7 @@ export default class BindingSimulator implements IClientSimulatorImpl {
         }
     }
 
-    public updateSimulationState(data: Record<string, unknown>) {
+    public updateSimulationState(_data: Record<string, unknown>) {
         // TODO a type definition to show the possible fields
         // data: {
         //     agents: {

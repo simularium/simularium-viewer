@@ -1,3 +1,3 @@
-// to be loaded by jest config's setupFiles
+// Loaded by the Vitest setupFiles setting in vite.config.ts
 import { Blob as CustomBlob } from "blob-polyfill";
-Blob = CustomBlob;
+globalThis.Blob = CustomBlob;

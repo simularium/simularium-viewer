@@ -1,5 +1,3 @@
-import React from "react";
-
 interface BaseInputProps {
     dataType: string;
     handler: (event) => void;
@@ -32,10 +30,9 @@ const BaseInput = (props: BaseInputProps) => {
                 </label>
             );
         case "enum":
-            const { options } = props;
             return (
                 <select onChange={(e) => props.handler(e.target.value)}>
-                    {options.map((id) => (
+                    {props.options.map((id) => (
                         <option key={id} value={id}>
                             {id}
                         </option>

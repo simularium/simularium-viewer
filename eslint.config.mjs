@@ -1,3 +1,4 @@
+import js from "@eslint/js";
 import react from "eslint-plugin-react";
 import globals from "globals";
 import tseslint from "typescript-eslint";
@@ -15,6 +16,7 @@ export default tseslint.config(
     {
         files: ["**/*.{ts,tsx}"],
         extends: [
+            js.configs.recommended,
             tseslint.configs.recommended,
             react.configs.flat.recommended,
             react.configs.flat["jsx-runtime"],

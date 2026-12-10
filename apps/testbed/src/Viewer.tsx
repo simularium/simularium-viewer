@@ -441,7 +441,7 @@ class Viewer extends React.Component<InputParams, ViewerState> {
     }
 
     public turnAgentsOnOff(nameToToggle: string) {
-        let currentHiddenAgents = this.state.selectionStateInfo.hiddenAgents;
+        const currentHiddenAgents = this.state.selectionStateInfo.hiddenAgents;
         let nextHiddenAgents: SelectionEntry[] = [];
         if (currentHiddenAgents.some((a) => a.name === nameToToggle)) {
             nextHiddenAgents = currentHiddenAgents.filter(
@@ -463,7 +463,7 @@ class Viewer extends React.Component<InputParams, ViewerState> {
     }
 
     public turnAgentHighlightsOnOff(nameToToggle: string) {
-        let currentHighlightedAgents =
+        const currentHighlightedAgents =
             this.state.selectionStateInfo.highlightedAgents;
         let nextHighlightedAgents: SelectionEntry[] = [];
         if (currentHighlightedAgents.some((a) => a.name === nameToToggle)) {
@@ -517,12 +517,15 @@ class Viewer extends React.Component<InputParams, ViewerState> {
             timeStep: data.timeStepSize,
             currentFrame: 0,
             currentTime: 0,
-            trajectoryTitle: data.trajectoryTitle,
+            trajectoryTitle: data.trajectoryTitle ?? "",
         });
     }
 
-    public handleScrubTime(event): void {
-        simulariumController.gotoTime(parseFloat(event.target.value));
+    public handleScrubFrame(event): void {
+        const frame = parseInt(event.target.value, 10);
+        simulariumController.gotoTime(
+            frame * this.state.timeStep + this.state.firstFrameTime
+        );
     }
 
     public handleUIDisplayData(uiDisplayData: UIDisplayData): void {
@@ -976,16 +979,19 @@ class Viewer extends React.Component<InputParams, ViewerState> {
                                     min={0}
                                     step={1}
                                     value={this.state.currentFrame}
-                                    max={this.state.totalSteps}
-                                    onChange={this.handleScrubFrame}
+                                    max={Math.round(
+                                        this.state.totalDuration /
+                                            this.state.timeStep
+                                    )}
+                                    onChange={this.handleScrubFrame.bind(this)}
                                 />
                                 <label htmlFor="slider">
                                     {this.state.currentFrame *
                                         this.state.timeStep +
                                         this.state.firstFrameTime}
                                     /{" "}
-                                    {this.state.totalSteps *
-                                        this.state.timeStep}
+                                    {this.state.totalDuration +
+                                        this.state.firstFrameTime}
                                 </label>
                             </div>
                         </div>

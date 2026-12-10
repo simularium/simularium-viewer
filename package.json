@@ -14,7 +14,7 @@
         "gh-build": "pnpm --filter testbed_viewer run build",
         "test": "pnpm --filter @aics/simularium-viewer run test",
         "coverage": "pnpm --filter @aics/simularium-viewer run coverage",
-        "typeCheck": "pnpm --filter @aics/simularium-viewer run typeCheck && tsc -p tsconfig.node.json",
+        "typeCheck": "pnpm -r run typeCheck && tsc -p tsconfig.node.json",
         "lint": "eslint .",
         "all-checks": "pnpm lint && pnpm test && pnpm typeCheck",
         "release": "node scripts/release.mjs",
@@ -26,6 +26,7 @@
     },
     "license": "MIT",
     "devDependencies": {
+        "@eslint/js": "^9.16.0",
         "@types/node": "^24.19.4",
         "auto-changelog": "^2.3.0",
         "cross-env": "7.0.3",
