@@ -3,7 +3,9 @@ import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
 
 const viewerSource = (path: string) =>
-    fileURLToPath(new URL(`../../packages/viewer/src/${path}`, import.meta.url));
+    fileURLToPath(
+        new URL(`../../packages/viewer/src/${path}`, import.meta.url)
+    );
 
 export default defineConfig({
     // Relative asset paths, so the build also works when it is served from a
