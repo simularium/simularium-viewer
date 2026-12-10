@@ -8,10 +8,10 @@
     "types": "type-declarations",
     "scripts": {
         "build": "vite build && pnpm run generateTypes",
-        "generateTypes": "tsc -p tsconfig.base.json --emitDeclarationOnly",
+        "generateTypes": "tsc -p tsconfig.build.json",
         "test": "vitest run",
         "coverage": "vitest run --coverage",
-        "typeCheck": "tsc -p tsconfig.json --noEmit"
+        "typeCheck": "tsc && tsc -p src/visGeometry/workers"
     },
     "files": [
         "es",
