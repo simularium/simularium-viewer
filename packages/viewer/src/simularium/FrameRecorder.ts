@@ -27,6 +27,8 @@ export class FrameRecorder {
     // Packets are written one after another. This resolves when the last one
     // handed to the output has been written.
     private pendingPackets: Promise<void>;
+    // Settles when the recording that was last stopped has been written out.
+    private finishing: Promise<void>;
     public isRecording: boolean;
     private frameIndex: number;
     public supportedBrowser: boolean;
@@ -44,6 +46,7 @@ export class FrameRecorder {
         this.supportedBrowser = "VideoEncoder" in window;
         this.frameRate = DEFAULT_FRAME_RATE;
         this.pendingPackets = Promise.resolve();
+        this.finishing = Promise.resolve();
     }
 
     private async setup(): Promise<void> {
@@ -116,6 +119,10 @@ export class FrameRecorder {
     public async start(): Promise<void> {
         if (!this.isRecording)
             try {
+                // setup() replaces the encoder and the output, so let a
+                // recording that is still being written out finish first.
+                // Its errors are reported by stop().
+                await this.finishing.catch(() => undefined);
                 await this.setup();
                 this.isRecording = true;
             } catch (e) {
@@ -127,7 +134,8 @@ export class FrameRecorder {
     public async stop(): Promise<void> {
         if (this.isRecording) {
             this.isRecording = false;
-            await this.onCompletedRecording();
+            this.finishing = this.onCompletedRecording();
+            await this.finishing;
         }
     }
 
