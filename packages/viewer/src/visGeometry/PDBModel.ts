@@ -1,12 +1,6 @@
 import * as Comlink from "comlink";
 import parsePdb from "parse-pdb";
-import {
-    Box3,
-    BufferGeometry,
-    Float32BufferAttribute,
-    Points,
-    Vector3,
-} from "three";
+import { BufferGeometry, Float32BufferAttribute, Points, Vector3 } from "three";
 
 import type { KMeansWorkerType } from "./workers/KMeansWorker.js";
 import { getObject } from "./cifparser.js";
@@ -70,7 +64,6 @@ class PDBModel {
     // number of atoms for each level of detail
     private lodSizes: number[];
     private lods: LevelOfDetail[];
-    private bounds: Box3;
     // cancelled means we have abandoned this pdb
     // and if it is still initializing, it should be dropped/ignored as soon as processing is done
     private _cancelled: boolean;
@@ -82,7 +75,6 @@ class PDBModel {
         this.lods = [];
         this.lodSizes = [];
         this._cancelled = false;
-        this.bounds = new Box3();
     }
 
     public set cancelled(cancelled: boolean) {
@@ -204,26 +196,6 @@ class PDBModel {
             this.pdb.atoms[i].y *= PDB_COORDINATE_SCALE.y;
             this.pdb.atoms[i].z *= PDB_COORDINATE_SCALE.z;
         }
-
-        // compute bounds:
-        let minx = this.pdb.atoms[0].x;
-        let miny = this.pdb.atoms[0].x;
-        let minz = this.pdb.atoms[0].x;
-        let maxx = this.pdb.atoms[0].x;
-        let maxy = this.pdb.atoms[0].x;
-        let maxz = this.pdb.atoms[0].x;
-        for (let i = 1; i < this.pdb.atoms.length; ++i) {
-            maxx = Math.max(maxx, this.pdb.atoms[i].x);
-            maxy = Math.max(maxy, this.pdb.atoms[i].y);
-            maxz = Math.max(maxz, this.pdb.atoms[i].z);
-            minx = Math.min(minx, this.pdb.atoms[i].x);
-            miny = Math.min(miny, this.pdb.atoms[i].y);
-            minz = Math.min(minz, this.pdb.atoms[i].z);
-        }
-        this.bounds = new Box3(
-            new Vector3(minx, miny, minz),
-            new Vector3(maxx, maxy, maxz)
-        );
     }
 
     private checkChains(): void {

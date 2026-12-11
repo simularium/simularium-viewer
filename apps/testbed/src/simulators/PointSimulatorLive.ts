@@ -29,16 +29,6 @@ export default class PointSimLive implements IClientSimulatorImpl {
         return Math.random() * (max - min) + min;
     }
 
-    private randomSpherePoint(x0, y0, z0, radius): number[] {
-        const u = Math.random();
-        const v = Math.random();
-        const theta = 2 * Math.PI * u;
-        const phi = Math.acos(2 * v - 1);
-        const x = x0 + radius * Math.sin(phi) * Math.cos(theta);
-        const y = y0 + radius * Math.sin(phi) * Math.sin(theta);
-        const z = z0 + radius * Math.cos(phi);
-        return [x, y, z];
-    }
     private randomPtInBox(xmin, xmax, ymin, ymax, zmin, zmax) {
         return [
             this.randomFloat(xmin, xmax),

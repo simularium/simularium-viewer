@@ -141,7 +141,6 @@ class InstancedFiber {
 
     // while updating instances
     private currentInstance: number;
-    private isUpdating: boolean;
 
     constructor(nCurvePoints: number, count: number) {
         this.nRadialSections = 8;
@@ -149,7 +148,6 @@ class InstancedFiber {
         this.nCurvePoints = nCurvePoints;
 
         this.currentInstance = 0;
-        this.isUpdating = false;
 
         this.instancedGeometry = new InstancedBufferGeometry();
         this.instancedGeometry.instanceCount = 0;
@@ -277,7 +275,6 @@ class InstancedFiber {
     }
 
     beginUpdate(): void {
-        this.isUpdating = true;
         this.currentInstance = 0;
     }
 
@@ -342,21 +339,18 @@ class InstancedFiber {
         this.positionAttribute.needsUpdate = true;
         this.rotationAttribute.needsUpdate = true;
         this.curveData.needsUpdate = true;
-        this.isUpdating = false;
     }
 }
 
 class InstancedFiberGroup {
     private fibers: InstancedFiber[];
     private fibersGroup: Group;
-    private isUpdating: boolean;
 
     static GROUP_NAME = "fibers";
 
     constructor() {
         this.fibersGroup = new Group();
         this.fibers = [];
-        this.isUpdating = false;
     }
 
     getGroup(): Group {
@@ -383,8 +377,6 @@ class InstancedFiberGroup {
         this.fibers.forEach((fiber) => {
             fiber.beginUpdate();
         });
-
-        this.isUpdating = true;
     }
 
     addInstance(
@@ -422,8 +414,6 @@ class InstancedFiberGroup {
         this.fibers.forEach((fiber) => {
             fiber.endUpdate();
         });
-
-        this.isUpdating = false;
     }
 
     setRenderPass(): void {

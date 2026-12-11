@@ -34,7 +34,6 @@ class InstancedMesh implements GeometryInstanceContainer {
 
     // while updating instances
     private currentInstance: number;
-    private isUpdating: boolean;
 
     constructor(
         type: InstanceType,
@@ -50,7 +49,6 @@ class InstancedMesh implements GeometryInstanceContainer {
         this.drawable.name = name;
 
         this.currentInstance = 0;
-        this.isUpdating = false;
 
         this.instancedGeometry = new InstancedBufferGeometry();
         this.instancedGeometry.instanceCount = 0;
@@ -157,7 +155,6 @@ class InstancedMesh implements GeometryInstanceContainer {
     }
 
     beginUpdate(): void {
-        this.isUpdating = true;
         this.currentInstance = 0;
         this.updateInstanceCount(0);
     }
@@ -210,7 +207,6 @@ class InstancedMesh implements GeometryInstanceContainer {
         this.instanceAttribute.needsUpdate = true;
         this.positionAttribute.needsUpdate = true;
         this.rotationAttribute.needsUpdate = true;
-        this.isUpdating = false;
     }
 }
 

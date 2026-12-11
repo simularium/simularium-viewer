@@ -68,7 +68,6 @@ class SimulariumRenderer {
     public ssaoBufferBlurred2: WebGLRenderTarget;
     private parameters: SimulariumRenderParameters;
     private boundsNear: number;
-    private boundsFar: number;
     private boundsMaxDim: number;
     private cameraZoom: number;
 
@@ -97,7 +96,6 @@ class SimulariumRenderer {
             outlineColor: { r: 255, g: 255, b: 255 },
         };
         this.boundsNear = 0.0;
-        this.boundsFar = 100.0;
         this.boundsMaxDim = 100.0;
         this.cameraZoom = 1.0;
 
@@ -330,7 +328,6 @@ class SimulariumRenderer {
         cameraZoom: number
     ): void {
         this.boundsNear = n;
-        this.boundsFar = f;
         this.boundsMaxDim = boxMaxDim;
         this.cameraZoom = cameraZoom;
     }

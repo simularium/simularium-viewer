@@ -101,38 +101,6 @@ export default class VisAgent {
         return (this.colorIndex + 1) * (this.highlighted ? 1 : -1);
     }
 
-    private onPdbBeforeRender(
-        this: VisAgent,
-        renderer,
-        scene,
-        camera,
-        geometry,
-        material
-        /* group */
-    ): void {
-        if (!material.uniforms) {
-            return;
-        }
-        // colorIndex is not necessarily equal to typeId but is generally a 1-1 mapping.
-        if (material.uniforms.typeId) {
-            // negate the value if dehighlighted.
-            // see implementation in CompositePass.ts for how the value is interpreted
-            material.uniforms.typeId.value = this.signedTypeId();
-            material.uniformsNeedUpdate = true;
-        }
-        if (material.uniforms.instanceId) {
-            material.uniforms.instanceId.value = Number(
-                this.agentData.instanceId
-            );
-            material.uniformsNeedUpdate = true;
-        }
-        if (material.uniforms.radius) {
-            const lod = 0;
-            material.uniforms.radius.value = (lod + 1) * 0.25; // * 8;
-            material.uniformsNeedUpdate = true;
-        }
-    }
-
     public hideAndDeactivate(): void {
         this.active = false;
     }
