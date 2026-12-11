@@ -184,43 +184,43 @@ class SimulariumRenderer {
     public setupGui(gui: Pane): void {
         const settings = this.parameters;
         const ao1 = gui.addFolder({ title: "AO pass 1", expanded: false });
-        ao1.addInput(settings.ao1, "bias", { min: -1, max: 1 });
-        ao1.addInput(settings.ao1, "intensity", { min: 0, max: 1 });
-        ao1.addInput(settings.ao1, "scale", { min: 0, max: 40 });
-        ao1.addInput(settings.ao1, "kernelRadius", { min: 1, max: 100 });
-        ao1.addInput(settings.ao1, "minResolution", { min: 0, max: 1 });
-        ao1.addInput(settings.ao1, "blurRadius", { min: 0, max: 200 });
-        ao1.addInput(settings.ao1, "blurStdDev", { min: 0.5, max: 150 });
-        ao1.addInput(settings.ao1, "blurDepthCutoff", {
+        ao1.addBinding(settings.ao1, "bias", { min: -1, max: 1 });
+        ao1.addBinding(settings.ao1, "intensity", { min: 0, max: 1 });
+        ao1.addBinding(settings.ao1, "scale", { min: 0, max: 40 });
+        ao1.addBinding(settings.ao1, "kernelRadius", { min: 1, max: 100 });
+        ao1.addBinding(settings.ao1, "minResolution", { min: 0, max: 1 });
+        ao1.addBinding(settings.ao1, "blurRadius", { min: 0, max: 200 });
+        ao1.addBinding(settings.ao1, "blurStdDev", { min: 0.5, max: 150 });
+        ao1.addBinding(settings.ao1, "blurDepthCutoff", {
             min: 0.0,
             max: 0.1,
         });
 
         const depth = gui.addFolder({ title: "DepthCueing", expanded: false });
-        depth.addInput(settings, "atomBeginDistance", { min: 0.0, max: 2.0 });
-        depth.addInput(settings, "chainBeginDistance", {
+        depth.addBinding(settings, "atomBeginDistance", { min: 0.0, max: 2.0 });
+        depth.addBinding(settings, "chainBeginDistance", {
             min: 0.0,
             max: 2.0,
         });
 
         depth
-            .addInput(settings, "bghueoffset", { min: 0.0, max: 1.0 })
+            .addBinding(settings, "bghueoffset", { min: 0.0, max: 1.0 })
             .on("change", (event) => {
                 this.compositePass.setBgHueOffset(event.value);
             });
         depth
-            .addInput(settings, "bgchromaoffset", { min: 0.0, max: 1.0 })
+            .addBinding(settings, "bgchromaoffset", { min: 0.0, max: 1.0 })
             .on("change", (event) => {
                 this.compositePass.setBgChromaOffset(event.value);
             });
         depth
-            .addInput(settings, "bgluminanceoffset", { min: 0.0, max: 1.0 })
+            .addBinding(settings, "bgluminanceoffset", { min: 0.0, max: 1.0 })
             .on("change", (event) => {
                 this.compositePass.setBgLuminanceOffset(event.value);
             });
         const outlines = gui.addFolder({ title: "Outlines", expanded: false });
         outlines
-            .addInput(settings, "outlineThickness", {
+            .addBinding(settings, "outlineThickness", {
                 min: 1.0,
                 max: 8.0,
                 step: 1,
@@ -228,7 +228,7 @@ class SimulariumRenderer {
             .on("change", (event) => {
                 this.contourPass.setOutlineThickness(event.value);
             });
-        outlines.addInput(settings, "outlineColor").on("change", (event) => {
+        outlines.addBinding(settings, "outlineColor").on("change", (event) => {
             this.contourPass.setOutlineColor([
                 event.value.r,
                 event.value.g,
@@ -237,12 +237,12 @@ class SimulariumRenderer {
         });
 
         outlines
-            .addInput(settings, "outlineAlpha", { min: 0.0, max: 1.0 })
+            .addBinding(settings, "outlineAlpha", { min: 0.0, max: 1.0 })
             .on("change", (event) => {
                 this.contourPass.setOutlineAlpha(event.value);
             });
         outlines
-            .addInput(settings, "followThickness", {
+            .addBinding(settings, "followThickness", {
                 min: 1.0,
                 max: 8.0,
                 step: 1,
@@ -250,7 +250,7 @@ class SimulariumRenderer {
             .on("change", (event) => {
                 this.contourPass.setFollowOutlineThickness(event.value);
             });
-        outlines.addInput(settings, "followColor").on("change", (event) => {
+        outlines.addBinding(settings, "followColor").on("change", (event) => {
             this.contourPass.setFollowColor([
                 event.value.r,
                 event.value.g,
@@ -258,7 +258,7 @@ class SimulariumRenderer {
             ]);
         });
         outlines
-            .addInput(settings, "followAlpha", { min: 0.0, max: 1.0 })
+            .addBinding(settings, "followAlpha", { min: 0.0, max: 1.0 })
             .on("change", (event) => {
                 this.contourPass.setFollowAlpha(event.value);
             });

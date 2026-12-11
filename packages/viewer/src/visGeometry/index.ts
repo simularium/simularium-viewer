@@ -27,7 +27,7 @@ import {
 
 import { Pane } from "tweakpane";
 import * as EssentialsPlugin from "@tweakpane/plugin-essentials";
-import { ButtonGridApi } from "@tweakpane/plugin-essentials/dist/types/button-grid/api/button-grid";
+import type { ButtonGridApi } from "@tweakpane/plugin-essentials";
 import jsLogger from "js-logger";
 import { ILogger, ILogLevel } from "js-logger";
 import { cloneDeep, noop } from "lodash";
@@ -391,9 +391,9 @@ class VisGeometry {
         const cameraProxy = new Proxy(this.camera, {
             get: (_, p) => this.camera[p],
         });
-        fcam.addInput(cameraProxy, "position");
-        fcam.addInput(this.controls, "target");
-        const fovInput = fcam.addInput(this.perspectiveCamera, "fov");
+        fcam.addBinding(cameraProxy, "position");
+        fcam.addBinding(this.controls, "target");
+        const fovInput = fcam.addBinding(this.perspectiveCamera, "fov");
         fovInput.on("change", () => this.updateOrthographicFrustum());
 
         [
@@ -460,14 +460,14 @@ class VisGeometry {
             showBounds: true,
         };
 
-        this.gui.addInput(settings, "bgcolor").on("change", (event) => {
+        this.gui.addBinding(settings, "bgcolor").on("change", (event) => {
             this.setBackgroundColor([
                 event.value.r / 255.0,
                 event.value.g / 255.0,
                 event.value.b / 255.0,
             ]);
         });
-        this.gui.addInput(settings, "showBounds").on("change", (event) => {
+        this.gui.addBinding(settings, "showBounds").on("change", (event) => {
             this.setShowBounds(event.value);
         });
         this.gui.addButton({ title: "Capture Frame" }).on("click", () => {
@@ -480,23 +480,23 @@ class VisGeometry {
             anchor.click();
             anchor.remove();
         });
-        this.gui.addSeparator();
+        this.gui.addBlade({ view: "separator" });
         const lodFolder = this.gui.addFolder({ title: "LoD", expanded: false });
         lodFolder
-            .addInput(settings, "lodBias", { min: 0, max: 4, step: 1 })
+            .addBinding(settings, "lodBias", { min: 0, max: 4, step: 1 })
             .on("change", (event) => {
                 this.lodBias = event.value;
                 this.updateScene(this.currentSceneData);
             });
-        lodFolder.addInput(settings, "lod0").on("change", (event) => {
+        lodFolder.addBinding(settings, "lod0").on("change", (event) => {
             this.lodDistanceStops[0] = event.value;
             this.updateScene(this.currentSceneData);
         });
-        lodFolder.addInput(settings, "lod1").on("change", (event) => {
+        lodFolder.addBinding(settings, "lod1").on("change", (event) => {
             this.lodDistanceStops[1] = event.value;
             this.updateScene(this.currentSceneData);
         });
-        lodFolder.addInput(settings, "lod2").on("change", (event) => {
+        lodFolder.addBinding(settings, "lod2").on("change", (event) => {
             this.lodDistanceStops[2] = event.value;
             this.updateScene(this.currentSceneData);
         });

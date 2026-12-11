@@ -24,5 +24,4 @@ export interface CustomType {
 
 export interface InputParams {
     localBackendServer: boolean;
-    useOctopus: boolean;
 }
