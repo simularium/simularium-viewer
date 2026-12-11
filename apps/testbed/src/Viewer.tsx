@@ -518,6 +518,8 @@ class Viewer extends React.Component<InputParams, ViewerState> {
             timeStep: data.timeStepSize,
             currentFrame: 0,
             currentTime: 0,
+            // Take the first frame time again from the new trajectory
+            initialPlay: true,
             trajectoryTitle: data.trajectoryTitle ?? "",
         });
     }
