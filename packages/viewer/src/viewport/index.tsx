@@ -127,7 +127,7 @@ class Viewport extends React.Component<
     private recorder: FrameRecorder | null;
     private lastRenderTime: number;
     private startTime: number;
-    private vdomRef: React.RefObject<HTMLDivElement>;
+    private vdomRef: React.RefObject<HTMLDivElement | null>;
     private handlers: { [key: string]: (e: Event) => void };
 
     private hit: boolean;

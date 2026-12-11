@@ -1,3 +1,4 @@
+import type { JSX } from "react";
 import { map, reduce } from "lodash";
 import React from "react";
 import BaseInput from "./BaseInput";
