@@ -1,6 +1,5 @@
 import { GeometryDisplayType } from "@aics/simularium-viewer";
 import { createVolumeLoader, LoadSpec } from "@aics/vole-core";
-import "@aics/vole-core/es/workers/VolumeLoadWorker.js";
 import {
     IClientSimulatorImpl,
     ClientMessageEnum,
