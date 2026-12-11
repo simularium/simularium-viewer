@@ -1,4 +1,10 @@
-import { ArrayBufferTarget, Muxer } from "mp4-muxer";
+import {
+    BufferTarget,
+    EncodedPacket,
+    EncodedVideoPacketSource,
+    Mp4OutputFormat,
+    Output,
+} from "mediabunny";
 import { DEFAULT_FRAME_RATE } from "../constants.js";
 
 /**
@@ -15,7 +21,12 @@ export class FrameRecorder {
     private getCanvas: () => HTMLCanvasElement | null;
     private handleFile: (videoBlob: Blob) => void;
     private encoder: VideoEncoder | null;
-    private muxer?: Muxer<ArrayBufferTarget>;
+    private output?: Output;
+    private target?: BufferTarget;
+    private videoSource?: EncodedVideoPacketSource;
+    // Packets are written one after another. This resolves when the last one
+    // handed to the output has been written.
+    private pendingPackets: Promise<void>;
     public isRecording: boolean;
     private frameIndex: number;
     public supportedBrowser: boolean;
@@ -32,6 +43,7 @@ export class FrameRecorder {
         this.frameIndex = 0;
         this.supportedBrowser = "VideoEncoder" in window;
         this.frameRate = DEFAULT_FRAME_RATE;
+        this.pendingPackets = Promise.resolve();
     }
 
     private async setup(): Promise<void> {
@@ -43,14 +55,21 @@ export class FrameRecorder {
             const evenWidth = Math.ceil(canvas.width / 2) * 2;
             const evenHeight = Math.ceil(canvas.height / 2) * 2;
             try {
-                // VideoEncoder sends chunks of frame data to the muxer.
+                // VideoEncoder sends chunks of frame data to the output.
                 // Previously made one encoder in the constructor but
                 // making a new one during setup() prevents a bug where
                 // frames returned blank (stale canvas reference?)
                 this.encoder = new VideoEncoder({
                     output: (chunk, meta) => {
-                        if (this.isRecording && this.muxer) {
-                            this.muxer?.addVideoChunk(chunk, meta);
+                        // Chunks keep arriving while the encoder is flushed
+                        // after stop(), and they belong in the file too.
+                        const videoSource = this.videoSource;
+                        if (videoSource) {
+                            const packet =
+                                EncodedPacket.fromEncodedChunk(chunk);
+                            this.pendingPackets = this.pendingPackets.then(() =>
+                                videoSource.add(packet, meta)
+                            );
                         }
                     },
                     error: (error) => {
@@ -74,15 +93,19 @@ export class FrameRecorder {
                 } else {
                     throw new Error("Unsupported video encoder configuration");
                 }
-                // Muxer will handle the conversion from raw video data to mp4
-                this.muxer = new Muxer({
-                    target: new ArrayBufferTarget(),
-                    video: {
-                        codec: "avc",
-                        width: canvas.width,
-                        height: canvas.height,
-                    },
+                // The output handles the conversion from encoded video data
+                // to mp4. The frame size comes from the encoder.
+                this.target = new BufferTarget();
+                this.videoSource = new EncodedVideoPacketSource("avc");
+                this.output = new Output({
+                    format: new Mp4OutputFormat(),
+                    target: this.target,
                 });
+                this.output.addVideoTrack(this.videoSource, {
+                    frameRate: this.frameRate,
+                });
+                this.pendingPackets = Promise.resolve();
+                await this.output.start();
                 this.frameIndex = 0;
             } catch (error) {
                 throw new Error("Error setting up video encoder: " + error);
@@ -142,13 +165,20 @@ export class FrameRecorder {
             throw new Error("No encoder found to convert video");
         }
         await this.encoder.flush();
-        if (!this.muxer) {
-            throw new Error("No muxer found to convert video.");
+        if (!this.output || !this.target) {
+            throw new Error("No output found to convert video.");
         }
-        this.muxer.finalize();
-        const { buffer } = this.muxer.target;
+        await this.pendingPackets;
+        await this.output.finalize();
+        const { buffer } = this.target;
+        if (!buffer) {
+            throw new Error("The video output is empty.");
+        }
+        this.videoSource = undefined;
+        this.output = undefined;
+        this.target = undefined;
 
-        // Create a blob from the muxer output and pass it to the front end.
+        // Create a blob from the output and pass it to the front end.
         const videoBlob = new Blob([buffer], { type: "video/mp4" });
         this.handleFile(videoBlob);
     }

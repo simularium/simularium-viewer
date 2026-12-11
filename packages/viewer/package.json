@@ -63,7 +63,7 @@
         "comlink": "^4.3.1",
         "js-logger": "^1.6.1",
         "lodash": "^4.17.21",
-        "mp4-muxer": "^2.2.2",
+        "mediabunny": "^1.66.6",
         "parse-pdb": "^1.0.0",
         "si-prefix": "^0.2.0",
         "three": "^0.171.0",
