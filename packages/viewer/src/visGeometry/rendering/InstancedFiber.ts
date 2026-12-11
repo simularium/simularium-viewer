@@ -208,7 +208,9 @@ class InstancedFiber {
         // ASSUMES THERE IS SPACE. This depends on reallocate only growing the array.
         // Otherwise an exception is thrown.
         const oldData = this.curveData.image.data;
-        newData.set(oldData);
+        if (oldData) {
+            newData.set(oldData);
+        }
         this.curveData = new DataTexture(
             newData,
             this.nCurvePoints,
@@ -320,12 +322,13 @@ class InstancedFiber {
             this.currentInstance
         );
         const nPts = Math.min(curvePts.length / 3, this.nCurvePoints);
-        for (let i = 0; i < nPts; ++i) {
+        const data = this.curveData.image.data;
+        for (let i = 0; data && i < nPts; ++i) {
             const offset = this.currentInstance * this.nCurvePoints * 4 + i * 4;
-            this.curveData.image.data[offset + 0] = curvePts[i * 3 + 0];
-            this.curveData.image.data[offset + 1] = curvePts[i * 3 + 1];
-            this.curveData.image.data[offset + 2] = curvePts[i * 3 + 2];
-            this.curveData.image.data[offset + 3] = 1.0;
+            data[offset + 0] = curvePts[i * 3 + 0];
+            data[offset + 1] = curvePts[i * 3 + 1];
+            data[offset + 2] = curvePts[i * 3 + 2];
+            data[offset + 3] = 1.0;
         }
 
         this.currentInstance++;

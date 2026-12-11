@@ -277,8 +277,8 @@ class SimulariumRenderer {
         const pixel = this.hitTestHelper.hitTest(
             renderer,
             tex,
-            x / tex.image.width,
-            y / tex.image.height
+            x / this.gbuffer.width,
+            y / this.gbuffer.height
         );
         // (typeId), (instanceId), fragViewPos.z, fragPosDepth;
 
