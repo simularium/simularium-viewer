@@ -35,6 +35,7 @@ import { cloneDeep, noop } from "lodash";
 import VisAgent from "./VisAgent.js";
 import VisTypes from "../simularium/VisTypes.js";
 import PDBModel from "./PDBModel.js";
+import VolumeModel from "./VolumeModel.js";
 import AgentPath from "./agentPath.js";
 import { FrontEndError, ErrorLevel } from "../simularium/FrontEndError.js";
 
@@ -113,6 +114,25 @@ export enum RenderStyle {
     WEBGL2_PREFERRED,
 }
 
+/**
+ * How to approach the problem of updating volume agents, which may need to
+ * load large amounts of new data on every timestep to display correctly.
+ */
+export const enum VolumeLoadingMode {
+    /**
+     * Take no special measures. Allow the volume data shown to be out of sync
+     * with the current timestep.
+     */
+    NONE,
+    /** Delay updating to the next timestep until volume data is ready. */
+    WAIT,
+    /**
+     * Hide the volume until data for the current frame is ready. Hidden
+     * volumes display an outline of their bounding box rather than real data.
+     */
+    HIDE,
+}
+
 function removeByName(group: Group, name: string): void {
     const childrenToRemove: Object3D[] = [];
     group.traverse((child) => {
@@ -124,6 +144,11 @@ function removeByName(group: Group, name: string): void {
 }
 
 const coordsToVector = ({ x, y, z }: Coordinates3d) => new Vector3(x, y, z);
+
+export const isOrthographicCamera = (
+    def: PerspectiveCamera | OrthographicCamera
+): def is OrthographicCamera =>
+    def && !!(def as OrthographicCamera).isOrthographicCamera;
 
 type Bounds = readonly [number, number, number, number, number, number];
 
@@ -176,6 +201,7 @@ class VisGeometry {
     public lightsGroup: Group;
     public agentPathGroup: Group;
     public instancedMeshGroup: Group;
+    public volumeGroup: Group; // TODO remove
     private supportsWebGL2Rendering: boolean;
     private lodBias: number;
     private lodDistanceStops: number[];
@@ -186,6 +212,8 @@ class VisGeometry {
     private cameraDefault: CameraSpec;
     private fibers: InstancedFiberGroup;
     private focusMode: boolean;
+    private volumeLoadingMode: VolumeLoadingMode;
+    private visibleVolumes: Set<VolumeModel>;
     public gui?: Pane;
 
     private cam1: CameraSpec;
@@ -221,6 +249,8 @@ class VisGeometry {
         this.rotateDistance = DEFAULT_CAMERA_Z_POSITION;
         // will store data for all agents that are drawing paths
         this.agentPaths = new Map<number, AgentPath>();
+        this.volumeLoadingMode = VolumeLoadingMode.NONE;
+        this.visibleVolumes = new Set();
 
         this.fibers = new InstancedFiberGroup();
 
@@ -243,6 +273,9 @@ class VisGeometry {
         this.instancedMeshGroup = new Group();
         this.instancedMeshGroup.name = "instanced meshes for agents";
         this.scene.add(this.instancedMeshGroup);
+        this.volumeGroup = new Group();
+        this.volumeGroup.name = "volumes";
+        this.scene.add(this.volumeGroup);
 
         this.showBounds = true;
         this.resetBounds(DEFAULT_VOLUME_DIMENSIONS);
@@ -682,6 +715,10 @@ class VisGeometry {
         this.focusMode = focus;
     }
 
+    public setVolumeLoadingMode(mode: VolumeLoadingMode): void {
+        this.volumeLoadingMode = mode;
+    }
+
     public getObjectData(id: number): AgentData {
         if (id === NO_AGENT) {
             // initial state
@@ -751,7 +788,7 @@ class VisGeometry {
     public onNewRuntimeGeometryType(
         geoName: string,
         displayType: GeometryDisplayType,
-        data: PDBModel | MeshLoadRequest
+        data: PDBModel | MeshLoadRequest | VolumeModel
     ): void {
         // find all typeIds for this meshName
         const typeIds = this.getAllTypeIdsForGeometryName(geoName);
@@ -1025,6 +1062,12 @@ class VisGeometry {
         for (let i = this.instancedMeshGroup.children.length - 1; i >= 0; i--) {
             this.instancedMeshGroup.remove(this.instancedMeshGroup.children[i]);
         }
+        for (let i = this.volumeGroup.children.length - 1; i >= 0; i--) {
+            this.volumeGroup.remove(this.volumeGroup.children[i]);
+        }
+
+        const canvasWidth = this.threejsrenderer.domElement.width;
+        const canvasHeight = this.threejsrenderer.domElement.height;
 
         // re-add fibers immediately
         this.instancedMeshGroup.add(this.fibers.getGroup());
@@ -1042,15 +1085,7 @@ class VisGeometry {
             const meshTypes: GeometryInstanceContainer[] = [];
             for (const entry of this.geometryStore.registry.values()) {
                 const { displayType } = entry;
-                if (displayType !== GeometryDisplayType.PDB) {
-                    const meshEntry = entry as MeshGeometry;
-                    if (meshEntry.geometry.instances.instanceCount() > 0) {
-                        meshTypes.push(meshEntry.geometry.instances);
-                        this.instancedMeshGroup.add(
-                            meshEntry.geometry.instances.getMesh()
-                        );
-                    }
-                } else {
+                if (displayType === GeometryDisplayType.PDB) {
                     const pdbEntry = entry as PDBGeometry;
                     for (let i = 0; i < pdbEntry.geometry.numLODs(); ++i) {
                         const lod = pdbEntry.geometry.getLOD(i);
@@ -1058,6 +1093,32 @@ class VisGeometry {
                             meshTypes.push(lod);
                             this.instancedMeshGroup.add(lod.getMesh());
                         }
+                    }
+                } else if (displayType === GeometryDisplayType.VOLUME) {
+                    const volObj = entry.geometry.getObject3D();
+                    if (volObj) {
+                        const orthoScale = isOrthographicCamera(this.camera)
+                            ? this.camera.top / this.camera.zoom
+                            : undefined;
+                        entry.geometry.setViewportSize(
+                            canvasWidth,
+                            canvasHeight,
+                            orthoScale
+                        );
+                        entry.geometry.onBeforeRender(
+                            this.threejsrenderer,
+                            this.camera,
+                            this.renderer.getPositionTexture()
+                        );
+                        this.volumeGroup.add(volObj);
+                    }
+                } else {
+                    const meshEntry = entry as MeshGeometry;
+                    if (meshEntry.geometry.instances.instanceCount() > 0) {
+                        meshTypes.push(meshEntry.geometry.instances);
+                        this.instancedMeshGroup.add(
+                            meshEntry.geometry.instances.getMesh()
+                        );
                     }
                 }
             }
@@ -1082,6 +1143,7 @@ class VisGeometry {
             this.boundingBoxMesh.visible = false;
             this.tickMarksMesh.visible = false;
             this.agentPathGroup.visible = false;
+            this.volumeGroup.visible = false;
             this.renderer.render(
                 this.threejsrenderer,
                 this.scene,
@@ -1093,6 +1155,7 @@ class VisGeometry {
             this.boundingBoxMesh.visible = this.showBounds;
             this.tickMarksMesh.visible = this.showBounds;
             this.agentPathGroup.visible = true;
+            this.volumeGroup.visible = true;
 
             this.threejsrenderer.autoClear = false;
             // hide everything except the wireframe and paths, and render with the standard renderer
@@ -1192,7 +1255,7 @@ class VisGeometry {
 
     private setGeometryData(typeMapping: EncodedTypeMapping): void {
         this.logger.info("Received type mapping data: ", typeMapping);
-        Object.keys(typeMapping).forEach((id) => {
+        Object.keys(typeMapping).forEach(async (id) => {
             const entry: AgentDisplayDataWithGeometry = typeMapping[id];
             const { url, displayType } = entry.geometry;
             const lookupKey = url ? checkAndSanitizePath(url) : displayType;
@@ -1201,57 +1264,43 @@ class VisGeometry {
             // get geom for lookupKey,
             // will only load each geometry once, so may return nothing
             // if the same geometry is assigned to more than one agent
-            this.geometryStore
-                .mapKeyToGeom(Number(id), entry.geometry)
-                .then((newGeometryLoaded) => {
-                    if (!newGeometryLoaded) {
-                        // no new geometry to load
-                        return;
-                    }
-                    // will only have a returned displayType if it changed.
-                    const {
-                        displayType: returnedDisplayType,
-                        geometry,
-                        errorMessage,
-                    } = newGeometryLoaded;
-                    const newDisplayType = returnedDisplayType || displayType;
-                    this.onNewRuntimeGeometryType(
-                        lookupKey,
-                        newDisplayType,
-                        geometry
-                    );
-                    // handle additional async update to LOD for pdbs
-                    if (
-                        newDisplayType === GeometryDisplayType.PDB &&
-                        geometry
-                    ) {
-                        const pdbModel = geometry as PDBModel;
-                        return pdbModel.generateLOD().then(() => {
-                            this.logger.info(
-                                "Finished loading pdb LODs: ",
-                                lookupKey
-                            );
-                            this.onNewRuntimeGeometryType(
-                                lookupKey,
-                                newDisplayType,
-                                geometry
-                            );
-                        });
-                    }
-                    // if returned with a resolve, but has an error message,
-                    // the error was handled, and the geometry was replaced with a sphere
-                    // but still good to tell the user about it.
-                    if (errorMessage) {
-                        this.onError(
-                            new FrontEndError(errorMessage, ErrorLevel.WARNING)
-                        );
-                        this.logger.info(errorMessage);
-                    }
-                })
-                .catch((reason) => {
-                    this.onError(new FrontEndError(reason));
-                    this.logger.info(reason);
-                });
+            const newGeometryLoaded = await this.geometryStore.mapKeyToGeom(
+                Number(id),
+                entry.geometry
+            );
+
+            if (!newGeometryLoaded) {
+                // no new geometry to load
+                return;
+            }
+            // will only have a returned displayType if it changed.
+            const {
+                displayType: returnedDisplayType,
+                geometry,
+                errorMessage,
+            } = newGeometryLoaded;
+            const newDisplayType = returnedDisplayType || displayType;
+            this.onNewRuntimeGeometryType(lookupKey, newDisplayType, geometry);
+            // handle additional async update to LOD for pdbs
+            if (newDisplayType === GeometryDisplayType.PDB && geometry) {
+                const pdbModel = geometry as PDBModel;
+                await pdbModel.generateLOD();
+                this.logger.info("Finished loading pdb LODs: ", lookupKey);
+                this.onNewRuntimeGeometryType(
+                    lookupKey,
+                    newDisplayType,
+                    geometry
+                );
+            }
+            // if returned with a resolve, but has an error message,
+            // the error was handled, and the geometry was replaced with a sphere
+            // but still good to tell the user about it.
+            if (errorMessage) {
+                this.onError(
+                    new FrontEndError(errorMessage, ErrorLevel.WARNING)
+                );
+                this.logger.info(errorMessage);
+            }
         });
         this.updateScene(this.currentSceneData);
     }
@@ -1559,12 +1608,50 @@ class VisGeometry {
     }
 
     /**
+     * Updates only volumes in the scene, and returns a promise which resolves
+     * when they've all loaded.
+     */
+    private async updateVolumesOnly(
+        view: Float32Array,
+        agentCount: number
+    ): Promise<void> {
+        const volumeLoadPromises: Promise<void>[] = [];
+        let offset = AGENT_HEADER_SIZE;
+        for (let i = 0; i < agentCount; i++) {
+            const agentData = getAgentDataFromBuffer(view, offset);
+            const { visType, type } = agentData;
+            if (visType === VisTypes.ID_VIS_TYPE_DEFAULT) {
+                const response = this.getGeoForAgentType(type);
+                if (
+                    response &&
+                    response.displayType === GeometryDisplayType.VOLUME
+                ) {
+                    const { geometry } = response;
+                    if (geometry) {
+                        const prom = geometry.setAgentData(agentData, true);
+                        volumeLoadPromises.push(prom);
+                    }
+                }
+            }
+            offset = getNextAgentOffset(view, offset);
+        }
+        await Promise.all(volumeLoadPromises);
+    }
+
+    /**
      *   Update Scene
      **/
-    private updateScene(frameData: CachedFrame): void {
+    private async updateScene(
+        frameData: CachedFrame,
+        volumeLoadingMode = VolumeLoadingMode.NONE
+    ): Promise<void> {
         this.currentSceneData = frameData;
         const view = new Float32Array(frameData.data);
         const agentCount = frameData.agentCount;
+
+        if (volumeLoadingMode === VolumeLoadingMode.WAIT) {
+            await this.updateVolumesOnly(view, agentCount);
+        }
 
         // values for updating agent path
         let dx = 0,
@@ -1583,6 +1670,7 @@ class VisGeometry {
         // Clear draw lists
         this.agentsWithPdbsToDraw = [];
         this.agentPdbsToDraw = [];
+        const nextVisibleVolumes = new Set<VolumeModel>();
 
         // Mark all agents as inactive and invisible
         for (let i = 0; i < MAX_MESHES && i < this.visAgents.length; i++) {
@@ -1593,9 +1681,7 @@ class VisGeometry {
         const newVisAgentInstances = new Map<number, VisAgent>();
         for (let i = 0; i < agentCount; i++) {
             const agentData = getAgentDataFromBuffer(view, offset);
-            const visType = agentData.visType;
-            const instanceId = agentData.instanceId;
-            const typeId = agentData.type;
+            const { visType, instanceId, type: typeId } = agentData;
 
             lastx = agentData.x;
             lasty = agentData.y;
@@ -1658,14 +1744,19 @@ class VisGeometry {
                 }
                 const { geometry, displayType } = response;
                 if (geometry && displayType === GeometryDisplayType.PDB) {
-                    const pdbEntry = geometry as PDBModel;
-                    this.addPdbToDrawList(typeId, visAgent, pdbEntry);
+                    this.addPdbToDrawList(typeId, visAgent, geometry);
+                } else if (displayType === GeometryDisplayType.VOLUME) {
+                    nextVisibleVolumes.add(geometry);
+                    if (volumeLoadingMode !== VolumeLoadingMode.WAIT) {
+                        const hide =
+                            volumeLoadingMode === VolumeLoadingMode.HIDE;
+                        geometry.setAgentData(agentData, false, hide);
+                    }
                 } else {
-                    const meshEntry = geometry as MeshLoadRequest;
                     this.addMeshToDrawList(
                         typeId,
                         visAgent,
-                        meshEntry,
+                        geometry as MeshLoadRequest,
                         agentData
                     );
                 }
@@ -1691,6 +1782,18 @@ class VisGeometry {
             newVisAgentInstances.set(instanceId, visAgent);
             offset = getNextAgentOffset(view, offset);
         }
+        for (const volume of this.visibleVolumes) {
+            if (!nextVisibleVolumes.has(volume)) {
+                volume.setVisible(false);
+            }
+        }
+        for (const volume of nextVisibleVolumes) {
+            if (!this.visibleVolumes.has(volume)) {
+                volume.setVisible(true);
+            }
+        }
+        this.visibleVolumes = nextVisibleVolumes;
+
         for (const [key, visAgent] of this.visAgentInstances) {
             if (!newVisAgentInstances.has(key)) {
                 visAgent.resetAgent();
@@ -1915,6 +2018,10 @@ class VisGeometry {
     public clearForNewTrajectory(): void {
         // only gets called by the parent app by calling
         // clearFile on the controller
+        for (const volume of this.visibleVolumes) {
+            volume.setVisible(false);
+        }
+        this.visibleVolumes.clear();
         this.legacyRenderer.beginUpdate(this.scene);
         this.legacyRenderer.endUpdate(this.scene);
         this.resetMapping();
@@ -1951,8 +2058,8 @@ class VisGeometry {
         }
     }
 
-    public update(agents: CachedFrame): void {
-        this.updateScene(agents);
+    public update(agents: CachedFrame): Promise<void> {
+        return this.updateScene(agents, this.volumeLoadingMode);
     }
 }
 

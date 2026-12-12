@@ -12,11 +12,12 @@
     "license": "MIT",
     "dependencies": {
         "@aics/simularium-viewer": "workspace:*",
+        "@aics/vole-core": "^4.10.3",
         "detect-collisions": "^9.27.6",
         "lodash": "^4.18.1",
         "react": "^18.3.1",
         "react-dom": "^18.3.1",
-        "three": "^0.171.0",
+        "three": "^0.184.0",
         "tweakpane": "^3.1.10",
         "uuid": "^14.0.3"
     },
