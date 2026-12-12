@@ -366,6 +366,18 @@ class Viewport extends React.Component<
             disableCache,
         } = this.props;
 
+        // A new palette is assigned before the applied colors below, so that
+        // colors applied through the selection state are put back on top of
+        // it instead of being replaced by it.
+        const paletteChanged =
+            !!agentColors && !isEqual(agentColors, prevProps.agentColors);
+        if (paletteChanged) {
+            this.assignAgentColorsFromPalette(agentColors);
+            this.props.onUIDisplayDataChanged(
+                this.selectionInterface.getUIDisplayData()
+            );
+        }
+
         if (selectionStateInfo) {
             if (
                 !isEqual(
@@ -390,10 +402,11 @@ class Viewport extends React.Component<
                 this.visGeometry.setVisibleByIds(hiddenIds);
             }
             if (
-                !isEqual(
-                    selectionStateInfo.appliedColors,
-                    prevProps.selectionStateInfo.appliedColors
-                ) &&
+                (paletteChanged ||
+                    !isEqual(
+                        selectionStateInfo.appliedColors,
+                        prevProps.selectionStateInfo.appliedColors
+                    )) &&
                 selectionStateInfo.appliedColors.length > 0
             ) {
                 this.changeAgentsColor(selectionStateInfo.appliedColors);
@@ -416,12 +429,6 @@ class Viewport extends React.Component<
         }
         if (backgroundColor !== prevProps.backgroundColor) {
             this.visGeometry.setBackgroundColor(backgroundColor);
-        }
-        if (agentColors && !isEqual(agentColors, prevProps.agentColors)) {
-            this.assignAgentColorsFromPalette(agentColors);
-            this.props.onUIDisplayDataChanged(
-                this.selectionInterface.getUIDisplayData()
-            );
         }
         if (prevProps.height !== height || prevProps.width !== width) {
             this.visGeometry.resize(width, height);
