@@ -44,6 +44,10 @@ const VOLUME_CACHE_MAX_SIZE = 1_500_000_000;
 const VOLUME_FETCH_OPTIONS: ZarrLoaderFetchOptions = {
     maxPrefetchDistance: [20, 5, 5, 5], // TZYX
     maxPrefetchChunks: 120,
+    // vole-core's types declare PrefetchDirection as a const enum, which
+    // isolatedModules cannot read from another package. vole-core does
+    // export the object at runtime, so the access itself is fine.
+    // @ts-expect-error TS2748
     priorityDirections: [PrefetchDirection.T_PLUS],
 };
 

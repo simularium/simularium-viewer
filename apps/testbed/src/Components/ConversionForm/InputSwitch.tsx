@@ -1,5 +1,4 @@
 import { map } from "lodash";
-import React from "react";
 import BaseInput from "./BaseInput";
 import CollectionInput from "./CollectionInput";
 

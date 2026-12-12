@@ -52,7 +52,6 @@ export default class MetaballSimulator implements IClientSimulatorImpl {
         const dim = 2;
 
         const mindim = dim * 0.5 - dim;
-        const maxdim = mindim + dim;
 
         const agentspacing = (1 / (this.nAgents + 1)) * dim;
         const agentdim = agentspacing / 2.0;
@@ -181,5 +180,5 @@ export default class MetaballSimulator implements IClientSimulatorImpl {
         };
     }
 
-    updateSimulationState(data: Record<string, unknown>) {}
+    updateSimulationState(_data: Record<string, unknown>) {}
 }

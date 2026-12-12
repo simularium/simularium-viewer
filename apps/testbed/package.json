@@ -6,7 +6,8 @@
     "type": "module",
     "scripts": {
         "dev": "vite",
-        "build": "vite build"
+        "build": "vite build",
+        "typeCheck": "tsc"
     },
     "license": "MIT",
     "dependencies": {
@@ -21,7 +22,12 @@
         "uuid": "^14.0.3"
     },
     "devDependencies": {
+        "@types/lodash": "^4.17.13",
+        "@types/react": "^18.3.12",
+        "@types/react-dom": "^18.3.1",
+        "@types/three": "^0.171.0",
         "@vitejs/plugin-react": "^6.3.1",
+        "typescript": "^5.7.2",
         "vite": "^8.3.5"
     }
 }

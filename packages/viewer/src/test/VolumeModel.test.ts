@@ -48,7 +48,7 @@ const agentAtTime = (time: number): AgentData =>
         zrot: 0,
         cr: 1,
         subpoints: [time, 0, 1, 2],
-    } as unknown as AgentData);
+    }) as unknown as AgentData;
 
 const makeModel = () => {
     const model = new VolumeModel();

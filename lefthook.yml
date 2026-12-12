@@ -6,6 +6,6 @@ output:
 pre-commit:
     jobs:
         - name: format
-          glob: "packages/viewer/src/**/*.ts"
+          glob: "{packages,apps}/**/*.{ts,tsx}"
           run: pnpm exec prettier --write {staged_files}
           stage_fixed: true

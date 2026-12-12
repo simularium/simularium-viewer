@@ -154,5 +154,5 @@ export default class SingleCurveSim implements IClientSimulatorImpl {
         };
     }
 
-    updateSimulationState(data: Record<string, unknown>) {}
+    updateSimulationState(_data: Record<string, unknown>) {}
 }

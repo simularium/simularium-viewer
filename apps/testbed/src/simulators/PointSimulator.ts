@@ -140,5 +140,5 @@ export default class PointSim implements IClientSimulatorImpl {
         };
     }
 
-    updateSimulationState(data: Record<string, unknown>) {}
+    updateSimulationState(_data: Record<string, unknown>) {}
 }

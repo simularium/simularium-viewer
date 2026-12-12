@@ -178,5 +178,5 @@ export const TRAJECTORY_OPTIONS: TrajectoryOptions[] = [
         id: "TEST_VOLUME",
         name: "Volume",
         simulatorType: SimulatorModes.localClientSimulator,
-    }
+    },
 ];

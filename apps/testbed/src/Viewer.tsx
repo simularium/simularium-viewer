@@ -122,6 +122,7 @@ const initialState: ViewerState = {
     agentColors: agentColors,
     showPaths: true,
     timeStep: 1,
+    totalSteps: 100,
     totalDuration: 100,
     selectionStateInfo: {
         highlightedAgents: [],
@@ -452,7 +453,7 @@ class Viewer extends React.Component<InputParams, ViewerState> {
     }
 
     public turnAgentsOnOff(nameToToggle: string) {
-        let currentHiddenAgents = this.state.selectionStateInfo.hiddenAgents;
+        const currentHiddenAgents = this.state.selectionStateInfo.hiddenAgents;
         let nextHiddenAgents: SelectionEntry[] = [];
         if (currentHiddenAgents.some((a) => a.name === nameToToggle)) {
             nextHiddenAgents = currentHiddenAgents.filter(
@@ -474,7 +475,7 @@ class Viewer extends React.Component<InputParams, ViewerState> {
     }
 
     public turnAgentHighlightsOnOff(nameToToggle: string) {
-        let currentHighlightedAgents =
+        const currentHighlightedAgents =
             this.state.selectionStateInfo.highlightedAgents;
         let nextHighlightedAgents: SelectionEntry[] = [];
         if (currentHighlightedAgents.some((a) => a.name === nameToToggle)) {
@@ -529,13 +530,17 @@ class Viewer extends React.Component<InputParams, ViewerState> {
             currentFrame: 0,
             currentTime: 0,
             totalSteps: data.totalSteps,
-            trajectoryTitle: data.trajectoryTitle,
+            // Take the first frame time again from the new trajectory
+            initialPlay: true,
+            trajectoryTitle: data.trajectoryTitle ?? "",
         });
     }
 
     public handleScrubTime(event: React.ChangeEvent<HTMLInputElement>): void {
-        simulariumController.gotoTime(parseFloat(event.target.value) * this.state.timeStep +
-                                        this.state.firstFrameTime);
+        simulariumController.gotoTime(
+            parseFloat(event.target.value) * this.state.timeStep +
+                this.state.firstFrameTime
+        );
     }
 
     public handleUIDisplayData(uiDisplayData: UIDisplayData): void {
@@ -1001,8 +1006,8 @@ class Viewer extends React.Component<InputParams, ViewerState> {
                                         this.state.timeStep +
                                         this.state.firstFrameTime}
                                     /{" "}
-                                    {this.state.totalSteps *
-                                        this.state.timeStep}
+                                    {this.state.totalDuration +
+                                        this.state.firstFrameTime}
                                 </label>
                             </div>
                             <div className="ui-container">

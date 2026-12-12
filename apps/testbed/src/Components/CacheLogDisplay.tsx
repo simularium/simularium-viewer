@@ -1,5 +1,5 @@
 import React from "react";
-import { CacheLog } from "../../../type-declarations/simularium";
+import { CacheLog } from "@aics/simularium-viewer";
 
 interface CacheLogDisplayProps {
     cacheLog: CacheLog;

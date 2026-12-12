@@ -127,7 +127,7 @@ export const updateTrajectoryFileInfoFormat = (
             break;
         case 2:
             break;
-        case 1:
+        case 1: {
             const v1Data = msg as TrajectoryFileInfoV1;
 
             // Ex: 1.5e-9 -> [1.5, "nm"]
@@ -162,6 +162,7 @@ export const updateTrajectoryFileInfoFormat = (
                 "Using default camera settings since none were provided"
             );
             break;
+        }
         default:
             throw new RangeError(VERSION_NUM_ERROR + msg.version);
     }

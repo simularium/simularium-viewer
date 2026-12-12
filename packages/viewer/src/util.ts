@@ -42,7 +42,7 @@ export const checkAndSanitizePath = (pathOrUrl: string): string => {
      * has a forward slash, also return it unmodified)
      */
     const isUrlRegEX =
-        /(https?:\/\/)([\w\-])+\.{1}([a-zA-Z]{2,63})([\/\w-]*)*\/?\??([^#\n\r]*)?#?([^\n\r]*)/g;
+        /(https?:\/\/)([\w-])+\.{1}([a-zA-Z]{2,63})([/\w-]*)*\/?\??([^#\n\r]*)?#?([^\n\r]*)/g;
     if (isUrlRegEX.test(pathOrUrl)) {
         let url = pathOrUrl;
         if (url.includes("dropbox")) {

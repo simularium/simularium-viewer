@@ -6,7 +6,9 @@ import { defineConfig, type Plugin } from "vite";
 const fromHere = (path: string) =>
     fileURLToPath(new URL(path, import.meta.url));
 
-const packageJson = JSON.parse(readFileSync(fromHere("./package.json"), "utf8"));
+const packageJson = JSON.parse(
+    readFileSync(fromHere("./package.json"), "utf8")
+);
 
 // Everything a consumer installs alongside this package stays an import in the
 // output, including subpaths such as "three/examples/jsm/...".

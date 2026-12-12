@@ -46,7 +46,7 @@ class SelectionInterface {
     }
 
     public containsName(name: string): boolean {
-        return this.entries.hasOwnProperty(name);
+        return Object.prototype.hasOwnProperty.call(this.entries, name);
     }
 
     public containsTag(tag: string): boolean {
