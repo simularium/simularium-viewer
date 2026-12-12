@@ -40,9 +40,15 @@ export type UIDisplayData = UIDisplayEntry[];
 
 class SelectionInterface {
     private entries: Record<string, DecodedTypeEntry[]>;
+    /**
+     * Agent ids whose color was taken from the palette rather than set by
+     * the trajectory, so that a new palette can replace it.
+     */
+    private idsWithPaletteColor: Set<number>;
 
     public constructor() {
         this.entries = {};
+        this.idsWithPaletteColor = new Set();
     }
 
     public containsName(name: string): boolean {
@@ -224,6 +230,7 @@ class SelectionInterface {
 
     public clear(): void {
         this.entries = {};
+        this.idsWithPaletteColor.clear();
     }
 
     public getParentColor(name: string): string {
@@ -290,8 +297,25 @@ class SelectionInterface {
         entry.forEach((displayState) => {
             if (idsToUpdate.includes(displayState.id)) {
                 displayState.color = newColor;
+                this.idsWithPaletteColor.add(displayState.id);
             }
         });
+    }
+
+    /**
+     * Blank every color that an earlier call to setInitialAgentColors took
+     * from the palette. Without this a second call would read those as
+     * colors set by the trajectory and keep them.
+     */
+    private clearPaletteColors(): void {
+        Object.values(this.entries).forEach((entryList) => {
+            entryList.forEach((entry) => {
+                if (this.idsWithPaletteColor.has(entry.id)) {
+                    entry.color = "";
+                }
+            });
+        });
+        this.idsWithPaletteColor.clear();
     }
 
     public setInitialAgentColors(
@@ -299,6 +323,7 @@ class SelectionInterface {
         colors: (string | number)[],
         setColorForIds: (colorAssignments: ColorAssignment[]) => void
     ): (string | number)[] {
+        this.clearPaletteColors();
         let defaultColorIndex = 0;
         const colorAssignments: ColorAssignment[] = [];
         uiDisplayData.forEach((group) => {
