@@ -1,7 +1,12 @@
 import { forEach } from "lodash";
 import { OBJLoader } from "three/examples/jsm/loaders/OBJLoader.js";
 import jsLogger, { ILogger, ILogLevel } from "js-logger";
-import { createVolumeLoader, LoadSpec } from "@aics/volume-viewer";
+import {
+    LoadSpec,
+    PrefetchDirection,
+    VolumeLoaderContext,
+    type ZarrLoaderFetchOptions,
+} from "@aics/vole-core";
 import {
     BufferGeometry,
     Object3D,
@@ -27,6 +32,20 @@ import { MetaballMesh } from "./rendering/MetaballMesh.js";
 import VolumeModel from "./VolumeModel.js";
 
 export const DEFAULT_MESH_NAME = "SPHERE";
+// Added to the multiscale level index vole-core picks for volumes. Positive
+// values load coarser (lower resolution) levels, which load faster.
+const VOLUME_SCALE_LEVEL_BIAS = 1;
+// Max size in bytes of the volume data cache shared by all volume loaders.
+// Large enough to hold many timesteps of a volume, so playback can reuse them.
+const VOLUME_CACHE_MAX_SIZE = 1_500_000_000;
+// Prefetch further ahead in time than vole-core's defaults (12 timesteps, 30
+// chunks), which cover only a few timesteps of a multichannel volume. Playback
+// runs forward, so prefetch upcoming timesteps first.
+const VOLUME_FETCH_OPTIONS: ZarrLoaderFetchOptions = {
+    maxPrefetchDistance: [20, 5, 5, 5], // TZYX
+    maxPrefetchChunks: 120,
+    priorityDirections: [PrefetchDirection.T_PLUS],
+};
 
 type Registry = Map<string, AgentGeometry>;
 
@@ -50,6 +69,7 @@ class GeometryStore {
     private _geoLoadAttempted: Map<string, boolean>;
     private _cachedAssets: Map<string, string>;
     private _registry: Registry;
+    private volumeLoaderContext?: VolumeLoaderContext;
     public mlogger: ILogger;
     public static sphereGeometry: SphereGeometry = new SphereGeometry(
         1,
@@ -75,6 +95,18 @@ class GeometryStore {
             return false;
         }
         return true;
+    };
+
+    private static getPdbUrlFromSanitizedPdbId = (
+        pdbId: string,
+        isCif: boolean
+    ) => {
+        // Note: pdbId will have a leading backslash, which was prepended
+        // in checkAndSanitizePath
+        if (isCif) {
+            return `https://files.rcsb.org/download${pdbId}-assembly1.cif`;
+        }
+        return `https://files.rcsb.org/download${pdbId}.pdb1`;
     };
 
     constructor(loggerLevel?: ILogLevel) {
@@ -227,47 +259,54 @@ class GeometryStore {
             // TODO:
             // Can we confirm that the rcsb.org servers have every id as a cif file?
             // If so, then we don't need to do this second try and we can always use .cif.
-            actualUrl = `https://files.rcsb.org/download/${pdbID}-assembly1.cif`;
+            actualUrl = GeometryStore.getPdbUrlFromSanitizedPdbId(pdbID, true);
         }
-
-        let data: string;
-        const response = await fetch(actualUrl);
-        if (response.ok) {
-            data = await response.text();
-        } else if (pdbID) {
-            // try again as pdb
-            actualUrl = `https://files.rcsb.org/download/${pdbID}.pdb1`;
-            const response = await fetch(actualUrl);
-            if (!response.ok) {
-                // error will be caught by the function that calls this
-                throw new Error(
-                    `Failed to fetch ${pdbModel.filePath} from ${actualUrl}`
-                );
-            }
-            data = await response.text();
-        } else {
-            // error will be caught by function that calls this
-            throw new Error(`Failed to fetch ${pdbModel.filePath} from ${url}`);
-        }
-
-        if (pdbModel.cancelled) {
-            this._registry.delete(url);
-            return undefined;
-        }
-        pdbModel.parse(data, getFileExtension(actualUrl));
-        const pdbEntry = this._registry.get(url);
-        if (pdbEntry && pdbEntry.geometry === pdbModel) {
-            this.mlogger.info("Finished downloading pdb: ", url);
-            return pdbModel;
-        } else {
-            // This seems like some kind of terrible error if we get here.
-            // Alternatively, we could try re-adding the registry entry.
-            // Or reject.
-            this.mlogger.warn(
-                `After download, GeometryStore PDB entry not found for ${url}`
-            );
-            return undefined;
-        }
+        return fetch(actualUrl)
+            .then((response) => {
+                if (response.ok) {
+                    return response.text();
+                } else if (pdbID) {
+                    // try again as pdb
+                    actualUrl = GeometryStore.getPdbUrlFromSanitizedPdbId(
+                        pdbID,
+                        false
+                    );
+                    return fetch(actualUrl).then((response) => {
+                        if (!response.ok) {
+                            // error will be caught by the function that calls this
+                            throw new Error(
+                                `Failed to fetch ${pdbModel.filePath} from ${actualUrl}`
+                            );
+                        }
+                        return response.text();
+                    });
+                } else {
+                    // error will be caught by function that calls this
+                    throw new Error(
+                        `Failed to fetch ${pdbModel.filePath} from ${url}`
+                    );
+                }
+            })
+            .then((data) => {
+                if (pdbModel.cancelled) {
+                    this._registry.delete(url);
+                    return Promise.resolve(undefined);
+                }
+                pdbModel.parse(data, getFileExtension(actualUrl));
+                const pdbEntry = this._registry.get(url);
+                if (pdbEntry && pdbEntry.geometry === pdbModel) {
+                    this.mlogger.info("Finished downloading pdb: ", url);
+                    return pdbModel;
+                } else {
+                    // This seems like some kind of terrible error if we get here.
+                    // Alternatively, we could try re-adding the registry entry.
+                    // Or reject.
+                    this.mlogger.warn(
+                        `After download, GeometryStore PDB entry not found for ${url}`
+                    );
+                    return Promise.resolve(undefined);
+                }
+            });
     }
 
     private prepMeshRegistryForNewObj(meshName: string): void {
@@ -384,15 +423,36 @@ class GeometryStore {
         });
     }
 
+    /** Don't start a volume load worker until we know we need it */
+    private async getVolumeLoaderContext(): Promise<VolumeLoaderContext> {
+        if (!this.volumeLoaderContext) {
+            // TODO this is missing optional config properties:
+            //   `maxActiveRequests`, `maxLowPriorityRequests`.
+            //   Do we want to set our own values for these?
+            this.volumeLoaderContext = new VolumeLoaderContext(
+                VOLUME_CACHE_MAX_SIZE
+            );
+            await this.volumeLoaderContext.onOpen();
+        }
+        return this.volumeLoaderContext;
+    }
+
     private async fetchVolume(url: string): Promise<VolumeModel> {
         // TODO should this be in a worker? Are we already in a worker here?
         //   Should this class get a `VolumeLoaderContext` going?
         const model = new VolumeModel();
         this.setGeometryInRegistry(url, model, GeometryDisplayType.VOLUME);
-        const loader = await createVolumeLoader(url);
-        // TODO onChannelLoaded callback?
-        const volume = await loader.createVolume(new LoadSpec());
+        const context = await this.getVolumeLoaderContext();
+        const loader = await context.createLoader(url, {
+            fetchOptions: VOLUME_FETCH_OPTIONS,
+        });
+        loader.syncMultichannelLoading(true);
+        const loadCallback = model.onChannelLoaded.bind(model);
+        const loadSpec = new LoadSpec();
+        loadSpec.scaleLevelBias = VOLUME_SCALE_LEVEL_BIAS;
+        const volume = await loader.createVolume(loadSpec, loadCallback);
         model.setImage(volume);
+        model.loadInitialData();
         return model;
     }
 
