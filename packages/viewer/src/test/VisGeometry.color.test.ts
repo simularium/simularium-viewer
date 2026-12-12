@@ -7,7 +7,8 @@ import { DataTexture } from "three";
 
 import VisGeometry from "../visGeometry/index.js";
 import CompositePass from "../visGeometry/rendering/CompositePass.js";
-import { ColorAssignment } from "../visGeometry/types.js";
+import { ColorAssignment, GeometryDisplayType } from "../visGeometry/types.js";
+import { EncodedTypeMapping } from "../simularium/types.js";
 
 const palette = ["#000000", "#ff0000"];
 
@@ -104,5 +105,56 @@ describe("VisGeometry color uploads", () => {
         }
 
         expect(updateColors).toHaveBeenCalledTimes(5);
+    });
+});
+
+describe("VisGeometry.handleAgentGeometry and feature colormaps", () => {
+    const typeMapping = (colormap?: unknown) =>
+        ({
+            0: {
+                name: "a",
+                geometry: {
+                    displayType: GeometryDisplayType.SPHERE,
+                    url: "",
+                    color: "",
+                    features: [{ key: "volume" }],
+                    ...(colormap ? { colormap } : {}),
+                },
+            },
+        }) as unknown as EncodedTypeMapping;
+
+    const hasAnyColormap = (visGeometry: VisGeometry): boolean =>
+        (visGeometry as any).colorHandler.hasAnyColormap();
+
+    test("a colormap does not carry over to the next trajectory", () => {
+        const visGeometry = makeVisGeometry();
+        visGeometry.handleAgentGeometry(
+            typeMapping({ name: "viridis", featureKey: "volume" })
+        );
+        expect(hasAnyColormap(visGeometry)).toBe(true);
+
+        visGeometry.handleAgentGeometry(typeMapping());
+
+        expect(hasAnyColormap(visGeometry)).toBe(false);
+    });
+
+    test("a colormap that cannot be built is ignored with a warning", () => {
+        const visGeometry = makeVisGeometry();
+        const warn = vi
+            .spyOn((visGeometry as any).logger, "warn")
+            .mockImplementation(() => undefined);
+
+        visGeometry.handleAgentGeometry(
+            typeMapping({ name: "not-a-colormap", featureKey: "volume" })
+        );
+
+        expect(warn).toHaveBeenCalledWith(
+            expect.stringContaining("Ignoring the colormap")
+        );
+        expect(hasAnyColormap(visGeometry)).toBe(false);
+        // the type is still mapped to its geometry
+        expect((visGeometry as any).visGeomMap.get(0)).toBe(
+            GeometryDisplayType.SPHERE
+        );
     });
 });

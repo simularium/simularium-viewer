@@ -253,6 +253,17 @@ describe("VisGeometry color-utils", () => {
             expect(handler.hasAnyColormap()).toBe(false);
         });
 
+        test("clearAllColormaps drops colormaps and RGB composites", () => {
+            const handler = handlerWithFeatures(1, 2);
+            registered(handler.setColormapForType(1, spec()));
+            registered(handler.setColormapForType(2, rgbSpec()));
+
+            handler.clearAllColormaps();
+
+            expect(handler.hasAnyColormap()).toBe(false);
+            expect(handler.getLutAtlas().lutAtlasRows).toBe(0);
+        });
+
         test("getLutAtlas exposes width and row count", () => {
             const handler = handlerWithFeatures(0, 1, 2, 3, 5, 7, 99);
             handler.setColormapForType(1, {
@@ -461,6 +472,20 @@ describe("VisGeometry color-utils", () => {
             expect(lutAtlas[at + 1]).toBeCloseTo(expected.g, 5);
             expect(lutAtlas[at + 2]).toBeCloseTo(expected.b, 5);
             expect(lutAtlas[at + 3]).toBe(1);
+        });
+
+        test("it is stored as written, like the palette colors", () => {
+            const handler = handlerWithFeatures(7);
+            registered(
+                handler.setColormapForType(7, spec({ nanColor: "#808080" }))
+            );
+
+            const { lutAtlas } = handler.getLutAtlas();
+            const at = COLORMAP_NAN_INDEX * 4;
+            // 0x80 / 255. Converted to linear it would be about 0.216.
+            expect(lutAtlas[at + 0]).toBeCloseTo(128 / 255, 5);
+            expect(lutAtlas[at + 1]).toBeCloseTo(128 / 255, 5);
+            expect(lutAtlas[at + 2]).toBeCloseTo(128 / 255, 5);
         });
 
         test("the bottom of the ramp is a separate entry from the NaN entry", () => {

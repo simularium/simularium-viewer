@@ -1327,10 +1327,19 @@ class VisGeometry {
             );
             // Auto-register any per-type colormap declared on the type.
             if (entry.geometry.colormap) {
-                this.colorHandler.setColormapForType(
-                    Number(id),
-                    entry.geometry.colormap
-                );
+                try {
+                    this.colorHandler.setColormapForType(
+                        Number(id),
+                        entry.geometry.colormap
+                    );
+                } catch (error) {
+                    // A colormap that cannot be built (an unknown name, or
+                    // neither a name nor stops) must not stop the type's
+                    // geometry from loading. The type keeps its solid color.
+                    this.logger.warn(
+                        `Ignoring the colormap declared on agent type ${id}: ${error}`
+                    );
+                }
             }
             // get geom for lookupKey,
             // will only load each geometry once, so may return nothing
@@ -2136,6 +2145,10 @@ class VisGeometry {
             volume.setVisible(false);
         }
         this.visibleVolumes.clear();
+        // Colormaps from the previous trajectory would otherwise color the
+        // new one's agents, by feature positions that no longer apply.
+        this.colorHandler.clearAllColormaps();
+        this.updateColormapAtlas();
         this.legacyRenderer.beginUpdate(this.scene);
         this.legacyRenderer.endUpdate(this.scene);
         this.resetMapping();

@@ -71,6 +71,21 @@ export interface RgbCompositeTypeState {
     channels: [RgbChannelState, RgbChannelState, RgbChannelState];
 }
 
+/**
+ * A Color holding the hex values as written, which is how the palette and
+ * the colormap stops are stored and how the composite pass writes them out.
+ * `new Color(string)` converts to linear instead, and the color would render
+ * darker than asked.
+ */
+const rawColor = (hex: string): Color => {
+    const value = convertColorStringToNumber(hex);
+    return new Color().setRGB(
+        ((value >> 16) & 0xff) / 255,
+        ((value >> 8) & 0xff) / 255,
+        (value & 0xff) / 255
+    );
+};
+
 class ColorHandler {
     public agentTypeToColorId: Map<number, number>;
     /** agentType -> RGB composite state. A type is in at most one of the two maps. */
@@ -418,7 +433,7 @@ class ColorHandler {
             spec.min,
             spec.max
         );
-        const nanColor = spec.nanColor ? new Color(spec.nanColor) : null;
+        const nanColor = spec.nanColor ? rawColor(spec.nanColor) : null;
         const lut = buildColormapLut(spec);
         if (nanColor) {
             // Every row reserves its first entry for "not applicable"; the
@@ -473,6 +488,19 @@ class ColorHandler {
     public clearColormapForType(agentType: number): void {
         this.agentTypeToRgbComposite.delete(agentType);
         this.releaseLutRow(agentType);
+    }
+
+    /**
+     * Drop every colormap and RGB composite. They belong to the trajectory
+     * that declared them or was given them, so a new trajectory starts
+     * without any.
+     */
+    public clearAllColormaps(): void {
+        const agentTypes = new Set([
+            ...this.agentTypeToColormap.keys(),
+            ...this.agentTypeToRgbComposite.keys(),
+        ]);
+        agentTypes.forEach((agentType) => this.clearColormapForType(agentType));
     }
 
     /**
