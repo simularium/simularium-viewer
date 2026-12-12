@@ -1,36 +1,43 @@
+# Builds the test bed and deploys it to GitHub Pages.
+# Needs Settings > Pages > Source set to "GitHub Actions".
+
 name: github pages
 
 on:
     schedule:
         - cron: "0 0 * * *"
+    workflow_dispatch:
+
+permissions:
+    contents: read
+
+concurrency:
+    group: pages
+    cancel-in-progress: false
 
 jobs:
-    deploy:
+    build:
         runs-on: ubuntu-latest
         steps:
-            - uses: actions/checkout@v3
-
-            - name: Setup Node
-              uses: actions/setup-node@v3
+            - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
               with:
-                  node-version-file: .nvmrc
-
-            - name: Install pnpm
-              # Version comes from the packageManager field in package.json
-              run: npm install -g "$(node -p "require('./package.json').packageManager")"
-            - run: pnpm install --frozen-lockfile
+                  persist-credentials: false
+            - uses: ./.github/actions/setup
             - run: pnpm gh-build
-            - name: Prepare tag
-              id: prepare_tag
-              if: startsWith(github.ref, 'refs/tags/')
-              run: |
-                  TAG_NAME="${GITHUB_REF##refs/tags/}"
-                  echo "::set-output name=tag_name::${TAG_NAME}"
-                  echo "::set-output name=deploy_tag_name::deploy-${TAG_NAME}"
-            - name: Deploy
-              uses: peaceiris/actions-gh-pages@v3
+            - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
               with:
-                  github_token: ${{ secrets.GITHUB_TOKEN }}
-                  publish_dir: ./apps/testbed/dist
-                  tag_name: ${{ steps.prepare_tag.outputs.deploy_tag_name }}
-                  tag_message: "Deployment to gh-pages to test new viewer ${{ steps.prepare_tag.outputs.tag_name }}"
+                  path: apps/testbed/dist
+
+    deploy:
+        needs: build
+        runs-on: ubuntu-latest
+        permissions:
+            # Both are required by actions/deploy-pages.
+            pages: write
+            id-token: write
+        environment:
+            name: github-pages
+            url: ${{ steps.deployment.outputs.page_url }}
+        steps:
+            - id: deployment
+              uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
