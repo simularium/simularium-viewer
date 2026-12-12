@@ -16,7 +16,6 @@ export class DummyRemoteSimulator extends RemoteSimulator {
     public connectLatencyMS: number;
     public totalDuration: number;
     public timeStep: number;
-    private fileName: string;
     public webSocketClient: WebsocketClient;
 
     public constructor(opts: NetConnectionParams) {
@@ -33,7 +32,6 @@ export class DummyRemoteSimulator extends RemoteSimulator {
 
         this.timeStep = 1;
         this.totalDuration = 99;
-        this.fileName = "";
 
         setInterval(this.broadcast.bind(this), 200);
     }
@@ -120,7 +118,6 @@ export class DummyRemoteSimulator extends RemoteSimulator {
 
     public initialize(fileName: string): Promise<void> {
         return this.connectToRemoteServer().then(() => {
-            this.fileName = fileName;
             this.isStreamingData = true;
             this.lastRequestedFile = fileName;
         });

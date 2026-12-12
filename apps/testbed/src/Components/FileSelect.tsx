@@ -1,3 +1,4 @@
+import type { JSX } from "react";
 import { useCallback, useEffect } from "react";
 import { TRAJECTORY_OPTIONS } from "../constants";
 

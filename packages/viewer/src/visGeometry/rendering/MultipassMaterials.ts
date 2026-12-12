@@ -1,12 +1,4 @@
-import {
-    Material,
-    Matrix4,
-    Mesh,
-    Points,
-    RawShaderMaterial,
-    Scene,
-    Vector2,
-} from "three";
+import { Matrix4, Mesh, Points, RawShaderMaterial, Vector2 } from "three";
 
 export interface MRTShaders {
     mat: RawShaderMaterial;
@@ -21,12 +13,4 @@ export function updateResolution(s: MRTShaders, x: number, y: number): void {
 
 export function setRenderPass(obj: Mesh | Points, shaderSet: MRTShaders): void {
     obj.material = shaderSet.mat;
-}
-
-export function setSceneRenderPass(
-    scene: Scene,
-    shaderSet: MRTShaders
-): Material {
-    scene.overrideMaterial = shaderSet.mat;
-    return scene.overrideMaterial;
 }

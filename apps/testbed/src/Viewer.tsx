@@ -1,7 +1,8 @@
+import type { JSX } from "react";
 import React from "react";
 import { isEqual, findIndex, reduce, map as lodashMap } from "lodash";
 import { v4 as uuidv4 } from "uuid";
-import { InputParams } from "tweakpane";
+import type { InputParams } from "./types.ts";
 
 // viewer package imports
 import SimulariumViewer, {
@@ -148,7 +149,7 @@ const initialState: ViewerState = {
 };
 
 class Viewer extends React.Component<InputParams, ViewerState> {
-    private viewerRef: React.RefObject<SimulariumViewer>;
+    private viewerRef: React.RefObject<SimulariumViewer | null>;
     private panMode = false;
     private focusMode = true;
     private orthoMode = false;

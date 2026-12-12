@@ -42,36 +42,33 @@
     "devDependencies": {
         "@types/dom-webcodecs": "^0.1.19",
         "@types/lodash": "^4.17.28",
-        "@types/react": "^18.3.32",
-        "@types/react-dom": "^18.3.7",
-        "@types/three": "^0.171.0",
+        "@types/react": "^19.3.3",
+        "@types/react-dom": "^19.3.0",
+        "@types/three": "^0.184.0",
         "@vitest/coverage-v8": "^5.1.2",
         "jsdom": "^31.0.1",
-        "react": "^18.3.1",
-        "react-dom": "^18.3.1",
-        "typescript": "^5.9.3",
+        "react": "^19.3.1",
+        "react-dom": "^19.3.1",
+        "typescript": "^6.0.3",
         "vite": "^8.4.2",
         "vitest": "^5.1.2"
     },
     "peerDependencies": {
-        "react": "^18.2.0",
-        "react-dom": "^18.2.0"
+        "react": "^18.2.0 || ^19.0.0",
+        "react-dom": "^18.2.0 || ^19.0.0"
     },
     "dependencies": {
         "@aics/vole-core": "^4.10.3",
-        "@fortawesome/fontawesome-svg-core": "~1.2.34",
-        "@fortawesome/free-solid-svg-icons": "^5.15.2",
-        "@fortawesome/react-fontawesome": "^0.1.14",
-        "@tweakpane/core": "^1.0.8",
-        "@tweakpane/plugin-essentials": "^0.1.4",
+        "@tweakpane/core": "^2.0.5",
+        "@tweakpane/plugin-essentials": "^0.2.1",
         "comlink": "^4.3.1",
         "js-logger": "^1.6.1",
         "lodash": "^4.17.21",
-        "mp4-muxer": "^2.2.2",
+        "mediabunny": "^1.66.6",
         "parse-pdb": "^1.0.0",
         "si-prefix": "^0.2.0",
         "three": "^0.184.0",
-        "tweakpane": "^3.0.7",
+        "tweakpane": "^4.0.5",
         "uuid": "^14.0.3"
     }
 }

@@ -131,13 +131,6 @@ export class WebsocketClient {
     /**
      * WebSocket State
      */
-    private socketIsConnecting(): boolean {
-        return (
-            this.webSocket !== null &&
-            this.webSocket.readyState === this.webSocket.CONNECTING
-        );
-    }
-
     public socketIsValid(): boolean {
         return !(
             this.webSocket === null ||

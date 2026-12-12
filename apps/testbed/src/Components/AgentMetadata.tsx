@@ -1,3 +1,4 @@
+import type { JSX } from "react";
 import { AgentData } from "@aics/simularium-viewer";
 
 interface AgentMetadataProps {

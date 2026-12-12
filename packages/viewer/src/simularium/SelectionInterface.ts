@@ -39,10 +39,10 @@ export interface UIDisplayEntry {
 export type UIDisplayData = UIDisplayEntry[];
 
 class SelectionInterface {
-    private entries: Map<string, DecodedTypeEntry>;
+    private entries: Record<string, DecodedTypeEntry[]>;
 
     public constructor() {
-        this.entries = new Map<string, DecodedTypeEntry>();
+        this.entries = {};
     }
 
     public containsName(name: string): boolean {
@@ -223,7 +223,7 @@ class SelectionInterface {
     }
 
     public clear(): void {
-        this.entries = new Map<string, DecodedTypeEntry>();
+        this.entries = {};
     }
 
     public getParentColor(name: string): string {

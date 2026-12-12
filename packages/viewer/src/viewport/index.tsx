@@ -1,8 +1,6 @@
 import React from "react";
 import jsLogger from "js-logger";
 import Stats from "three/examples/jsm/libs/stats.module.js";
-import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faSyncAlt } from "@fortawesome/free-solid-svg-icons";
 import { forOwn, isEqual } from "lodash";
 
 import SimulariumController from "../controller/index.js";
@@ -23,6 +21,28 @@ import { RenderStyle, VisGeometry, NO_AGENT } from "../visGeometry/index.js";
 import { ColorAssignment } from "../visGeometry/types.js";
 import FrameRecorder from "../simularium/FrameRecorder.js";
 import { DEFAULT_FRAME_RATE } from "../constants.js";
+
+// The "sync-alt" icon from Font Awesome Free 5.15.4, mirrored horizontally.
+// https://fontawesome.com/license/free (icons are CC BY 4.0)
+const ResetCameraIcon = (): React.ReactElement => (
+    <svg
+        aria-hidden="true"
+        focusable="false"
+        viewBox="0 0 512 512"
+        style={{
+            color: "#737373",
+            height: "1em",
+            width: "1em",
+            verticalAlign: "-0.125em",
+            transform: "scaleX(-1)",
+        }}
+    >
+        <path
+            fill="currentColor"
+            d="M370.72 133.28C339.458 104.008 298.888 87.962 255.848 88c-77.458.068-144.328 53.178-162.791 126.85-1.344 5.363-6.122 9.15-11.651 9.15H24.103c-7.498 0-13.194-6.807-11.807-14.176C33.933 94.924 134.813 8 256 8c66.448 0 126.791 26.136 171.315 68.685L463.03 40.97C478.149 25.851 504 36.559 504 57.941V192c0 13.255-10.745 24-24 24H345.941c-21.382 0-32.09-25.851-16.971-40.971l41.75-41.749zM32 296h134.059c21.382 0 32.09 25.851 16.971 40.971l-41.75 41.75c31.262 29.273 71.835 45.319 114.876 45.28 77.418-.07 144.315-53.144 162.787-126.849 1.344-5.363 6.122-9.15 11.651-9.15h57.304c7.498 0 13.194 6.807 11.807 14.176C478.067 417.076 377.187 504 256 504c-66.448 0-126.791-26.136-171.315-68.685L48.97 471.03C33.851 486.149 8 475.441 8 454.059V320c0-13.255 10.745-24 24-24z"
+        />
+    </svg>
+);
 
 export type PropColor = string | number | [number, number, number];
 
@@ -107,7 +127,7 @@ class Viewport extends React.Component<
     private recorder: FrameRecorder | null;
     private lastRenderTime: number;
     private startTime: number;
-    private vdomRef: React.RefObject<HTMLDivElement>;
+    private vdomRef: React.RefObject<HTMLDivElement | null>;
     private handlers: { [key: string]: (e: Event) => void };
 
     private hit: boolean;
@@ -693,11 +713,7 @@ class Viewport extends React.Component<
                     onClick={simulariumController.resetCamera}
                     className="btn"
                 >
-                    <FontAwesomeIcon
-                        icon={faSyncAlt}
-                        transform="flip-h"
-                        style={{ color: "#737373" }}
-                    />
+                    <ResetCameraIcon />
                 </button>
                 <button
                     onClick={simulariumController.centerCamera}
