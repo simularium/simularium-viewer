@@ -530,6 +530,30 @@ describe("SelectionInterface module", () => {
                 expect.arrayContaining([{ agentIds: [13], color: "#00" }])
             );
         });
+        test("a second palette replaces colors taken from the first one", () => {
+            si.setInitialAgentColors(uiDisplayData, colorList, setColorForIds);
+            const newPalette = ["#111111", "#222222", "#333333", "#444444"];
+            const updatedColors = si.setInitialAgentColors(
+                si.getUIDisplayData(),
+                newPalette,
+                setColorForIds
+            );
+            // E had no color in the trajectory and took "#00" from the
+            // first palette. It must not keep it.
+            expect(si.getColorsForName("E")).not.toContain("#00");
+            expect(newPalette).toContain(si.getColorsForName("E")[0]);
+            expect(updatedColors).not.toContain("#00");
+        });
+        test("a second palette leaves colors set by the trajectory alone", () => {
+            si.setInitialAgentColors(uiDisplayData, colorList, setColorForIds);
+            si.setInitialAgentColors(
+                si.getUIDisplayData(),
+                ["#111111", "#222222", "#333333", "#444444"],
+                setColorForIds
+            );
+            expect(si.getParentColor("A")).toEqual("#aaaaaa");
+            expect(si.getParentColor("B")).toEqual("#bbbbbb");
+        });
         test("If no user colors are provided all the ids for an entry will get a default color", () => {
             si.setInitialAgentColors(uiDisplayData, colorList, setColorForIds);
             expect(setColorForIds).toHaveBeenCalledWith(
