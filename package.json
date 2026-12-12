@@ -5,7 +5,7 @@
     "type": "module",
     "packageManager": "pnpm@12.26.0",
     "engines": {
-        "node": ">=22.12.0"
+        "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
     },
     "scripts": {
         "start": "pnpm --filter testbed_viewer run dev",
@@ -28,16 +28,16 @@
     },
     "license": "MIT",
     "devDependencies": {
-        "@eslint/js": "^9.16.0",
+        "@eslint/js": "^9.39.5",
         "@types/node": "^24.19.4",
-        "auto-changelog": "^2.3.0",
-        "cross-env": "7.0.3",
-        "eslint": "^9.15.0",
-        "eslint-plugin-react": "^7.37.2",
-        "globals": "^15.12.0",
+        "auto-changelog": "^2.7.0",
+        "cross-env": "^10.1.0",
+        "eslint": "^9.39.5",
+        "eslint-plugin-react": "^7.37.5",
+        "globals": "^15.15.0",
         "lefthook": "^2.3.2",
         "prettier": "^3.10.2",
-        "typescript": "^5.6.2",
+        "typescript": "^5.9.3",
         "typescript-eslint": "~8.73.0"
     }
 }

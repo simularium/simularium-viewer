@@ -13,21 +13,21 @@
     "dependencies": {
         "@aics/simularium-viewer": "workspace:*",
         "@aics/vole-core": "^4.10.3",
-        "detect-collisions": "^9.2.3",
-        "lodash": "^4.17.21",
-        "react": "^18.2.0",
-        "react-dom": "^18.2.0",
+        "detect-collisions": "^9.27.6",
+        "lodash": "^4.18.1",
+        "react": "^18.3.1",
+        "react-dom": "^18.3.1",
         "three": "^0.184.0",
-        "tweakpane": "^3.0.7",
+        "tweakpane": "^3.1.10",
         "uuid": "^14.0.3"
     },
     "devDependencies": {
-        "@types/lodash": "^4.17.13",
-        "@types/react": "^18.3.12",
-        "@types/react-dom": "^18.3.1",
+        "@types/lodash": "^4.17.28",
+        "@types/react": "^18.3.32",
+        "@types/react-dom": "^18.3.7",
         "@types/three": "^0.171.0",
         "@vitejs/plugin-react": "^6.3.1",
-        "typescript": "^5.7.2",
-        "vite": "^8.3.5"
+        "typescript": "^5.9.3",
+        "vite": "^8.4.2"
     }
 }
