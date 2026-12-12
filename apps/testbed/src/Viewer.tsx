@@ -74,7 +74,9 @@ import "./style.css";
 // simulator declares so the panel always opens in the trajectory's own state.
 const FEATURE_DEMO_BINDINGS: ColormapTypeBinding[] = POINT_TYPE_COLORMAPS.map(
     (colormap, typeId) =>
-        "mode" in colormap && colormap.mode === "rgb"
+        // Only the RGB composite spec has a mode, so this alone tells the two
+        // shapes apart, in both branches.
+        "mode" in colormap
             ? {
                   typeId,
                   label: `point${typeId}`,

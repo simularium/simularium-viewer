@@ -265,6 +265,7 @@ class ColormapControls extends React.Component<Props, State> {
     ): void => {
         const current = this.current(binding);
         this.apply(binding, {
+            ...current,
             featureKey,
             // Choosing a feature on a row that is still Solid would otherwise
             // do nothing visible, which reads as a broken control.
