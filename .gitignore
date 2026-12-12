@@ -10,9 +10,3 @@ style
 coverage
 dev-build
 report.json
-__pycache__/
-*.pyc
-venv/
-env/
-*/venv/
-*/env/
