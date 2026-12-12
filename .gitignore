@@ -9,3 +9,4 @@ style
 .vscode
 coverage
 dev-build
+report.json
