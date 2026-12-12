@@ -33,6 +33,23 @@ export default defineConfig({
             },
         ],
     },
+    // vole-core's volume loading worker loads other files itself, which the
+    // default worker format ("iife") cannot do in a build.
+    worker: { format: "es" },
+    optimizeDeps: {
+        // vole-core starts its worker with new URL("./VolumeLoadWorker",
+        // import.meta.url). If Vite pre-bundles vole-core, the worker file is
+        // not found at runtime, so vole-core is left out of pre-bundling.
+        exclude: ["@aics/vole-core"],
+        // Its CommonJS dependencies still have to be pre-bundled. See
+        // https://vite.dev/config/dep-optimization-options#optimizedeps-exclude
+        include: [
+            "@aics/vole-core > tweakpane",
+            "@aics/vole-core > geotiff",
+            "@aics/vole-core > numcodecs",
+            "@aics/vole-core > throttled-queue",
+        ],
+    },
     server: {
         open: true,
         port: 8080,
