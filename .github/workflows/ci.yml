@@ -1,88 +1,124 @@
-# This workflow will do a clean install of node dependencies, build the source code and run tests across different versions of node
-# For more information see: https://help.github.com/actions/language-and-framework-guides/using-nodejs-with-github-actions
+# Lints, tests, type checks and builds on every pull request and on main.
+# A push to main also updates the build branch, and a version tag publishes
+# to npm.
+#
+# Do not rename this file: npm's trusted publisher setting for
+# @aics/simularium-viewer names it.
 
 name: Node.js CI
-env:
-    NODE_VERSION: "24"
 
-on: [push]
+on:
+    push:
+        branches: [main]
+        tags: ["v*"]
+    pull_request:
 
+# Jobs that need more than read access ask for it themselves.
 permissions:
-  # Required for OIDC token for NPM Trusted Publishers.
-  # See https://docs.github.com/en/actions/concepts/security/openid-connect
-  # and https://docs.npmjs.com/trusted-publishers.
-  id-token: write
-  contents: read
+    contents: read
 
 jobs:
     lint:
         name: ✅ Lint
         runs-on: ubuntu-latest
         steps:
-            - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 #4.3.1
-            - name: Setup Node
-              uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 #v6.2.0
+            - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
               with:
-                  node-version: ${{env.NODE_VERSION}}
-            - run: npm ci
-            - run: npm run lint --if-present
+                  persist-credentials: false
+            - uses: ./.github/actions/setup
+            - run: pnpm lint
+            - run: pnpm format:check
+
     test:
         name: Unit Test
         runs-on: ubuntu-latest
         steps:
-            - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 #4.3.1
-            - name: Setup Node
-              uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 #v6.2.0
+            - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
               with:
-                  node-version: ${{env.NODE_VERSION}}
-            - run: npm ci
-            - run: npm test --if-present
+                  persist-credentials: false
+            - uses: ./.github/actions/setup
+            - run: pnpm coverage
+            - name: Add the coverage totals to the run summary
+              working-directory: packages/viewer
+              run: node ../../scripts/coverage-summary.mjs >> "$GITHUB_STEP_SUMMARY"
+
     typeCheck:
         name: Type Check
         runs-on: ubuntu-latest
         steps:
-            - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 #4.3.1
-            - name: Setup Node
-              uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 #v6.2.0
+            - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
               with:
-                  node-version: ${{env.NODE_VERSION}}
-            - run: npm ci
-            - run: cd examples && npm ci
-            - run: npm run generateTypes
-            - run: npm run typeCheck --if-present
+                  persist-credentials: false
+            - uses: ./.github/actions/setup
+            - run: pnpm typeCheck
 
-    publish-dev:
-        if: github.ref == 'refs/heads/main'
-        needs: [lint, typeCheck, test]
+    build:
+        name: Build
         runs-on: ubuntu-latest
         steps:
-            - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 #4.3.1
-            - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 #v6.2.0
+            - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
               with:
-                  node-version: ${{env.NODE_VERSION}}
-            - run: npm ci
-            - run: npm run build
-            - run: mkdir dev-build
-            - run: npm run copy-build
-            - name: Push to branch
-              uses: moodiest/push-to-branch-action@develop
-              env:
-                  REPO: self
-                  BRANCH: build
-                  FOLDER: dev-build
-                  GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+                  persist-credentials: false
+            - uses: ./.github/actions/setup
+            - run: pnpm build
+            - name: Check that the package packs
+              working-directory: packages/viewer
+              run: pnpm pack
+            - name: Check that the test bed builds
+              run: pnpm gh-build
+
+    # Commits the built package to the build branch, which the website's
+    # nightly build installs from.
+    publish-dev:
+        if: github.ref == 'refs/heads/main'
+        needs: [lint, typeCheck, test, build]
+        runs-on: ubuntu-latest
+        concurrency: build-branch
+        permissions:
+            # To push the commit to the build branch.
+            contents: write
+        steps:
+            - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+              with:
+                  # The last step pushes with the token that checkout stores.
+                  persist-credentials: true
+            - uses: ./.github/actions/setup
+            - run: pnpm build
+            - name: Commit the build to the build branch
+              run: |
+                  git fetch --depth 1 origin build
+                  git worktree add --detach build-branch FETCH_HEAD
+                  cd build-branch
+                  git rm -r --quiet .
+                  cp -R ../packages/viewer/es ../packages/viewer/type-declarations ../packages/viewer/package.json ../packages/viewer/README.md .
+                  git add --all
+                  if git diff --cached --quiet; then
+                      echo "The build is unchanged, nothing to push."
+                      exit 0
+                  fi
+                  git -c user.name="github-actions[bot]" \
+                      -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+                      commit --quiet --message "Build from ${GITHUB_SHA}"
+                  git push origin HEAD:build
 
     publish-stable:
         if: startsWith(github.ref, 'refs/tags/v')
-        needs: [lint, typeCheck, test]
+        needs: [lint, typeCheck, test, build]
         runs-on: ubuntu-latest
+        permissions:
+            contents: read
+            # The OIDC token for npm trusted publishing.
+            # See https://docs.npmjs.com/trusted-publishers
+            id-token: write
         steps:
-            - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 #4.3.1
-            - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 #v6.2.0
+            - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
               with:
-                  node-version: ${{env.NODE_VERSION}}
+                  persist-credentials: false
+            - uses: ./.github/actions/setup
+              with:
                   registry-url: https://registry.npmjs.org/
-                  package-manager-cache: false # Do not cache when publishing to prevent cache pollution attacks
-            - run: npm ci
-            - run: npm run build
-            - run: npm publish --provenance  # Provenance required for Trusted Publishers
+            - run: pnpm build
+            # Published with npm, not pnpm, because npm supports trusted
+            # publishing. Provenance is required for it.
+            - run: npm publish --provenance
+              working-directory: packages/viewer

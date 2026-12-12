@@ -23,16 +23,16 @@ ___
 
 1. Fork the repo on GitHub.
 2. Create a branch and make your edits on your branch, pushing back to your fork.
-3. Make sure `npm run typeCheck`, `npm run test` and `npm run lint` all exit without errors. Add tests and documentation as needed.
+3. Make sure `pnpm typeCheck`, `pnpm test` and `pnpm lint` all exit without errors (`pnpm all-checks` runs all three). Add tests and documentation as needed.
 4. Submit a pull request back to main via GitHub using template, include screen shots for visual changes. 
 
 ___
 
 ## Publishing
 
-1. Make a new version: `npm version [patch/minor/major]` -- this will give you the new tag, e.g., `2.7.1`
-2. Push the new package.json version: `git push origin main`
-3. Push the new tag: `git push origin [NEW_TAG]` -- e.g. `git push origin v2.7.1`
+1. On an up to date `main`, make a new version: `pnpm release [patch/minor/major]`. This bumps the version in `packages/viewer/package.json`, updates `CHANGELOG.md`, and creates a commit and a tag, e.g., `v2.7.1`. It does not push anything.
+2. Push the version commit: `git push origin main`
+3. Push the new tag: `git push origin [NEW_TAG]` -- e.g. `git push origin v2.7.1`. Pushing the tag triggers the publish to npm.
 4. Write up [release notes](https://github.com/simularium/simularium-viewer/releases).
     - Select the tag
     - Click "generate release notes" 
