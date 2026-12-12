@@ -61,7 +61,7 @@ export default class PdbSim implements IClientSimulatorImpl {
         return pts;
     }
 
-    public update(_dt: number): VisDataMessage {
+    public update(_dt?: number): VisDataMessage {
         //const dt_adjusted = dt / 1000;
         const amplitude = this.size[0] * 0.01;
         // fill agent data.
@@ -177,7 +177,7 @@ export default class PdbSim implements IClientSimulatorImpl {
                             this.size[0] * this.size[0] +
                                 this.size[1] * this.size[1] +
                                 this.size[2] * this.size[2]
-                        ) * Math.tan(0.5 * FOV_DEGREES * DEGREES_TO_RADIANS),
+                        ) / Math.tan(0.5 * FOV_DEGREES * DEGREES_TO_RADIANS),
                 },
                 lookAtPosition: {
                     x: 0,

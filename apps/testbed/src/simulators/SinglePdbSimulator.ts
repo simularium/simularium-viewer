@@ -20,7 +20,7 @@ export default class PdbSim implements IClientSimulatorImpl {
         this.agentdata = new Array(11);
     }
 
-    public update(_dt: number): VisDataMessage {
+    public update(_dt?: number): VisDataMessage {
         // fill agent data.
 
         this.agentdata[0] = VisTypes.ID_VIS_TYPE_DEFAULT; // vis type
@@ -87,7 +87,7 @@ export default class PdbSim implements IClientSimulatorImpl {
                             this.size[0] * this.size[0] +
                                 this.size[1] * this.size[1] +
                                 this.size[2] * this.size[2]
-                        ) * Math.tan(0.5 * FOV_DEGREES * DEGREES_TO_RADIANS),
+                        ) / Math.tan(0.5 * FOV_DEGREES * DEGREES_TO_RADIANS),
                 },
                 lookAtPosition: {
                     x: 0,
