@@ -1,0 +1,10 @@
+{
+    // Web workers have no DOM, so they are checked on their own.
+    "extends": "../../../tsconfig.json",
+    "compilerOptions": {
+        "lib": ["ES2020", "WebWorker"],
+        "types": []
+    },
+    "include": ["."],
+    "exclude": []
+}
