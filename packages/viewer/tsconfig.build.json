@@ -1,0 +1,15 @@
+{
+    // Writes type-declarations/ for the files reachable from the package
+    // entry, so tests and unused modules are left out.
+    "extends": "./tsconfig.json",
+    "compilerOptions": {
+        "noEmit": false,
+        "declaration": true,
+        "emitDeclarationOnly": true,
+        "rootDir": "src",
+        "declarationDir": "type-declarations",
+        "types": []
+    },
+    "files": ["src/index.ts"],
+    "include": []
+}
