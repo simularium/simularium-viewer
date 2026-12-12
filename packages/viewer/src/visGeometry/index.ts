@@ -1116,7 +1116,7 @@ class VisGeometry {
                         entry.geometry.onBeforeRender(
                             this.threejsrenderer,
                             this.camera,
-                            this.renderer.getPositionTexture()
+                            this.renderer.getMeshPositionTexture()
                         );
                         this.volumeGroup.add(volObj);
                     }

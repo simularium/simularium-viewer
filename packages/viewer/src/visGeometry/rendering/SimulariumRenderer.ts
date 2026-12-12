@@ -5,6 +5,7 @@ import CompositePass from "./CompositePass.js";
 import ContourPass from "./ContourPass.js";
 import DrawBufferPass from "./DrawBufferPass.js";
 import HitTestHelper from "./HitTestHelper.js";
+import MeshPositionPass from "./MeshPositionPass.js";
 import { InstancedFiberGroup } from "./InstancedFiber.js";
 import { GeometryInstanceContainer } from "../types.js";
 
@@ -60,6 +61,9 @@ class SimulariumRenderer {
     public compositePass: CompositePass;
     public contourPass: ContourPass;
     public drawBufferPass: DrawBufferPass;
+    private meshPositionPass: MeshPositionPass;
+    private meshPositionBuffer: WebGLRenderTarget;
+    private meshPositionRequested: boolean;
     public gbuffer: WebGLRenderTarget;
     private hitTestHelper: HitTestHelper;
     public blurIntermediateBuffer: WebGLRenderTarget;
@@ -116,6 +120,8 @@ class SimulariumRenderer {
         });
         this.contourPass = new ContourPass();
         this.drawBufferPass = new DrawBufferPass();
+        this.meshPositionPass = new MeshPositionPass();
+        this.meshPositionRequested = false;
 
         // buffers:
         this.gbuffer = new WebGLRenderTarget(2, 2, {
@@ -132,6 +138,18 @@ class SimulariumRenderer {
         this.gbuffer.textures[POSITIONBUFFER].name = "position";
 
         this.hitTestHelper = new HitTestHelper();
+
+        // copy of the position buffer for volumes, see MeshPositionPass
+        this.meshPositionBuffer = new WebGLRenderTarget(2, 2, {
+            minFilter: NearestFilter,
+            magFilter: NearestFilter,
+            format: RGBAFormat,
+            type: FloatType,
+            depthBuffer: false,
+            stencilBuffer: false,
+        });
+        this.meshPositionBuffer.texture.generateMipmaps = false;
+        this.meshPositionBuffer.texture.name = "meshPosition";
 
         // intermediate blurring buffer
         this.blurIntermediateBuffer = new WebGLRenderTarget(2, 2, {
@@ -265,8 +283,15 @@ class SimulariumRenderer {
             });
     }
 
-    public getPositionTexture(): Texture {
-        return this.gbuffer.textures[POSITIONBUFFER];
+    /**
+     * View space positions of the agents drawn this frame, for a volume to
+     * stop its rays at: w is 1 where there is an agent and negative where
+     * there is none. Asking for it is what makes the next call to render
+     * fill it, so ask on every frame it is used.
+     */
+    public getMeshPositionTexture(): Texture {
+        this.meshPositionRequested = true;
+        return this.meshPositionBuffer.texture;
     }
 
     public setBackgroundColor(color: Color): void {
@@ -332,6 +357,7 @@ class SimulariumRenderer {
 
     public resize(x: number, y: number): void {
         this.gbuffer.setSize(x, y);
+        this.meshPositionBuffer.setSize(x, y);
 
         // intermediate blurring buffer
         this.blurIntermediateBuffer.setSize(x, y);
@@ -426,6 +452,15 @@ class SimulariumRenderer {
 
         // 1 draw molecules into G buffers
         this.gbufferPass.render(renderer, scene, camera, this.gbuffer);
+
+        if (this.meshPositionRequested) {
+            this.meshPositionPass.render(
+                renderer,
+                this.meshPositionBuffer,
+                this.gbuffer.textures[POSITIONBUFFER]
+            );
+            this.meshPositionRequested = false;
+        }
 
         // 2 render ssao
         this.ssao1Pass.render(
