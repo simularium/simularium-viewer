@@ -1,6 +1,6 @@
 {
     "extends": "./tsconfig.base",
-    "include": ["src/**/*", "vitest.config.ts"],
+    "include": ["src/**/*"],
     "exclude": ["src/visGeometry/workers/**/*"],
     "compilerOptions": {"types": ["vitest/globals"]}
 }

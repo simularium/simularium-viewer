@@ -1,8 +1,14 @@
-import type { UserConfig } from "vite";
+import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
-import path from "path";
+import { fileURLToPath } from "node:url";
 
-export default {
+const viewerSource = (path: string) =>
+    fileURLToPath(new URL(`../../packages/viewer/src/${path}`, import.meta.url));
+
+export default defineConfig({
+    // Relative asset paths, so the build also works when it is served from a
+    // sub-path such as GitHub Pages.
+    base: "./",
     plugins: [react()],
     define: {
         SIMULARIUM_USE_LOCAL_BACKEND: Boolean(
@@ -11,20 +17,29 @@ export default {
     },
     resolve: {
         dedupe: ["react", "react-dom"],
-        alias: {
-            "@aics/simularium-viewer": path.resolve(
-                __dirname,
-                "../../packages/viewer/es"
-            ),
-        },
+        // The test bed runs the viewer straight from its source, so changes to
+        // the library show up without building it first. The stylesheet entry
+        // must come before the package entry, which would otherwise match it.
+        alias: [
+            {
+                find: "@aics/simularium-viewer/style/style.css",
+                replacement: viewerSource("viewport/index.css"),
+            },
+            {
+                find: "@aics/simularium-viewer",
+                replacement: viewerSource("index.ts"),
+            },
+        ],
     },
+    // vole-core's volume loading worker loads other files itself, which the
+    // default worker format ("iife") cannot do in a build.
+    worker: { format: "es" },
     optimizeDeps: {
-        // vole-core uses a worker imported via local import (e.g. new
-        // URL('./local-worker.js', import.meta.url)). If vite bundles the worker,
-        // vole-core will not be able to find it at runtime. We exclude vole-core
-        // from dependency optimization here.
+        // vole-core starts its worker with new URL("./VolumeLoadWorker",
+        // import.meta.url). If Vite pre-bundles vole-core, the worker file is
+        // not found at runtime, so vole-core is left out of pre-bundling.
         exclude: ["@aics/vole-core"],
-        // Have to still optimize all CommonJS dependencies of vole-core. See
+        // Its CommonJS dependencies still have to be pre-bundled. See
         // https://vite.dev/config/dep-optimization-options#optimizedeps-exclude
         include: [
             "@aics/vole-core > tweakpane",
@@ -40,4 +55,4 @@ export default {
             allow: ["../.."],
         },
     },
-} satisfies UserConfig;
+});

@@ -8,10 +8,10 @@
         "node": ">=22.12.0"
     },
     "scripts": {
-        "start": "pnpm build && pnpm --parallel --filter @aics/simularium-viewer --filter testbed_viewer run dev",
+        "start": "pnpm --filter testbed_viewer run dev",
         "start:localserver": "cross-env SIMULARIUM_LOCAL_BACKEND=true pnpm start",
         "build": "pnpm --filter @aics/simularium-viewer run build",
-        "gh-build": "pnpm build && pnpm --filter testbed_viewer run build",
+        "gh-build": "pnpm --filter testbed_viewer run build",
         "test": "pnpm --filter @aics/simularium-viewer run test",
         "coverage": "pnpm --filter @aics/simularium-viewer run coverage",
         "typeCheck": "pnpm --filter @aics/simularium-viewer run typeCheck",

@@ -72,8 +72,10 @@ jobs:
               run: npm install -g "$(node -p "require('./package.json').packageManager")"
             - run: pnpm install --frozen-lockfile
             - run: pnpm build
-            - run: mkdir packages/viewer/dev-build
-            - run: pnpm --filter @aics/simularium-viewer run copy-build
+            - name: Collect the files for the build branch
+              run: |
+                  mkdir packages/viewer/dev-build
+                  cp -R packages/viewer/es packages/viewer/type-declarations packages/viewer/package.json packages/viewer/README.md packages/viewer/dev-build/
             - name: Push to branch
               uses: moodiest/push-to-branch-action@develop
               env:
