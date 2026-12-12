@@ -6,10 +6,8 @@
     "type": "module",
     "scripts": {
         "serve-example": "vite --config ./vite.config.ts",
-        "serve-example_old": "webpack serve --config webpack.dev.js",
         "prebuild-example": "npm install",
         "build-example": "vite build --config ./vite.config.ts",
-        "build-example_old": "webpack --config webpack.dev.js",
         "test": "echo \"Error: no test specified\" && exit 1"
     },
     "author": "",
@@ -22,13 +20,6 @@
     },
     "devDependencies": {
         "@vitejs/plugin-react": "4.3.4",
-        "copy-webpack-plugin": "^12.0.2",
-        "css-loader": "^6.9.1",
-        "html-webpack-plugin": "^5.6.0",
-        "mini-css-extract-plugin": "^2.7.7",
-        "vite": "^6.4.5",
-        "webpack": "^5.104.1",
-        "webpack-cli": "^5.1.4",
-        "webpack-dev-server": "^5.2.6"
+        "vite": "^6.4.5"
     }
 }
