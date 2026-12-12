@@ -16,107 +16,50 @@ This repository is part of the Simularium project ([simularium.allencell.org](ht
 simularium-viewer is an NPM package to view simularium trajectories in 3D
 https://www.npmjs.com/package/@aics/simularium-viewer
 
----
-
-## Description
-
-This viewer can visualize trajectories that are in Simularium format (see the file format documentation [here](https://github.com/simularium/simulariumio/blob/main/file_format.md)). The viewer can operate in the following modes:
-
-**drag-and-drop**  
-Drag a Simularium file into the window (WebGL) area of the viewer.
-
-**remote-streaming**  
-Connect to a [simularium-engine](https://github.com/simularium/simularium-engine) instance, and stream data through a web-socket connection.
+To use the viewer in your own project, see the [package README](packages/viewer/README.md).
 
 ---
 
-## Installation in your project
+## Repository layout
 
-1. `npm i @aics/simularium-viewer`
-2. In Viewer.jsx/tsx
+This repository is a [pnpm workspace](https://pnpm.io/workspaces).
 
-```javascript
-import SimulariumViewer, { SimulariumController } from "@aics/simularium-viewer";
-import "@aics/simularium-viewer/style/style.css";
+| path              | contents                                                                         |
+| ----------------- | -------------------------------------------------------------------------------- |
+| `packages/viewer` | `@aics/simularium-viewer`, the package published to npm                           |
+| `apps/testbed`    | An example app for trying the viewer out locally. It is not published.            |
+| `/` (root)        | Workspace scripts and tooling shared by both (ESLint, Prettier, the release script) |
 
-const netConnectionSettings = {
-    serverIp: "staging-node1-agentviz-backend.cellexplore.net",
-    serverPort: 9002,
-};
+---
 
-const simulariumController = new SimulariumController({
-    trajectoryPlaybackFile: "ATPsynthase_9.h5",
-    netConnectionSettings: netConnectionSettings,
-});
-class Viewer extends React.Component {
+## Run the example app locally
 
-    public constructor(props) {
-        super(props);
-        this.viewerRef = React.createRef();
+You need Node (the version in `.nvmrc`) and [pnpm](https://pnpm.io/installation). The pnpm version is pinned by the `packageManager` field in `package.json`.
 
-        this.state = {
-                highlightId: -1,
-                particleTypeIds: [],
-                currentFrame: 0,
-                currentTime: 0,
-                hideAllAgents: false,
-                showPaths: true,
-                timeStep: 1,
-                totalDuration: 100,
-                }
-    }
-
-    handleTimeChange = (timeData) => {
-        console.log(timeData)
-    }
-
-    handleJsonMeshData = (jsonData) => {
-        console.log(jsonData)
-    }
-    onTrajectoryFileInfoChanged = (trajData) => {
-        console.log(trajData)
-    }
-
-    render () {
-
-        return (<SimulariumViewer
-                    ref={this.viewerRef}
-                    height={500}
-                    width={500}
-                    onTimeChange={this.handleTimeChange}
-                    simulariumController={simulariumController}
-                    onJsonDataArrived={this.handleJsonMeshData}
-                    onTrajectoryFileInfoChanged={this.handleTrajectoryInfo}
-                    highlightedParticleType={this.state.highlightId}
-                    loadInitialData={true}
-                    hideAllAgents={this.state.hideAllAgents}
-                    showPaths={this.state.showPaths}
-                />)
-    }
-```
-
-## Run an example app locally
-
-1. Run `npm run install-examples` to install the dependencies.
-2. Run `npm start`
+1. Run `pnpm install` to install the dependencies for the whole workspace.
+2. Run `pnpm start`
 3. Navigate to `http://localhost:8080`
 
-This will run the example in `/examples/src/`, demonstrating the viewer's functionality.
+This will run the example in `apps/testbed/src/`, demonstrating the viewer's functionality.
 
 ---
 
 ## Quick Start
 
-| script        | comments                                                                                                                                                                                                              |
-| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| build         | create ES module build                                                                                                                                                                                                |
-| clean         | remove generated artifacts                                                                                                                                                                                            |
-| generateTypes | generate type declarations                                                                                                                                                                                            |
-| lint          | run eslint on `src` directory                                                                                                                                                                                         |
-| transpileES   | run babel on `src` directory; _do not_ transpile `import/export` statements for an ES module compatible build (used by bundlers for tree-shaking)                                                                     |
-| test          | run `vitest`; searches for any files matching the pattern "src/\*_/_.test.js"                                                                                                                                         |
-| typeCheck     | run `tsc` in type-check only mode                                                                                                                                                                                     |
-| start         | runs an example app from `examples` for testing. Runs at `localhost:8080`. Use `--localserver` to run backend locally. With no flags, this script will default to using the staging octopus server as backend |
+Run these from the repository root with `pnpm <script>`.
+
+| script            | comments                                                                                                                             |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| start             | builds the viewer, then runs the example app from `apps/testbed` at `localhost:8080` and rebuilds the viewer when its source changes. Uses the staging octopus server as backend |
+| start:localserver | the same as `start`, with the example app pointed at a backend running locally                                                       |
+| build             | create the ES module build of the viewer in `packages/viewer/es`, with type declarations in `packages/viewer/type-declarations`       |
+| lint              | run eslint on `packages/viewer/src`                                                                                                  |
+| test              | run `vitest` on the viewer                                                                                                           |
+| coverage          | run `vitest` with a coverage report                                                                                                  |
+| typeCheck         | run `tsc` in type-check only mode                                                                                                    |
+| all-checks        | run lint, test and typeCheck                                                                                                         |
+| gh-build          | build the viewer and the example app, for the GitHub Pages deploy                                                                    |
+| release           | bump the viewer version, update `CHANGELOG.md`, commit and tag. See [CONTRIBUTING.md](CONTRIBUTING.md#publishing)                    |
 
 ---
 

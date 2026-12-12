@@ -33,7 +33,11 @@ export default [{
         sourceType: "script",
 
         parserOptions: {
-            project: ["./tsconfig.json", "./src/visGeometry/workers/tsconfig.json"],
+            project: [
+                "./packages/viewer/tsconfig.json",
+                "./packages/viewer/src/visGeometry/workers/tsconfig.json",
+            ],
+            tsconfigRootDir: __dirname,
         },
     },
 

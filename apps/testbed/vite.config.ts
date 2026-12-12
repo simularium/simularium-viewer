@@ -6,13 +6,16 @@ export default {
     plugins: [react()],
     define: {
         SIMULARIUM_USE_LOCAL_BACKEND: Boolean(
-            process.env.npm_config_localserver || false
+            process.env.SIMULARIUM_LOCAL_BACKEND || false
         ),
     },
     resolve: {
         dedupe: ["react", "react-dom"],
         alias: {
-            "@aics/simularium-viewer": path.resolve(__dirname, "..", "es"),
+            "@aics/simularium-viewer": path.resolve(
+                __dirname,
+                "../../packages/viewer/es"
+            ),
         },
     },
     optimizeDeps: {
@@ -31,10 +34,10 @@ export default {
         ],
     },
     server: {
-        open: "examples/src/index.html",
+        open: true,
         port: 8080,
         fs: {
-            allow: [".."],
+            allow: ["../.."],
         },
     },
 } satisfies UserConfig;

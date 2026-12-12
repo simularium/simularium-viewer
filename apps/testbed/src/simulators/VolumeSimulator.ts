@@ -1,15 +1,13 @@
-import { GeometryDisplayType } from "@aics/simularium-viewer";
-import { createVolumeLoader, LoadSpec } from "@aics/vole-core";
 import {
+    GeometryDisplayType,
     IClientSimulatorImpl,
     ClientMessageEnum,
-} from "../../../src/simularium/localSimulators/IClientSimulatorImpl";
-import {
     EncodedTypeMapping,
     TrajectoryFileInfo,
     VisDataMessage,
-} from "../../../src/simularium/types";
-import VisTypes from "../../../src/simularium/VisTypes";
+    VisTypes,
+} from "@aics/simularium-viewer";
+import { createVolumeLoader, LoadSpec } from "@aics/vole-core";
 
 const NUM_TIMESTEPS = 120;
 

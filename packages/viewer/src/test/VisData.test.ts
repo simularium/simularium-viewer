@@ -12,17 +12,17 @@ import { AGENT_OBJECT_KEYS, CachedFrame } from "../simularium/types.js";
 import { nullCachedFrame } from "../util.js";
 
 function areArrayBuffersEqual(buffer1, buffer2) {
-  if (buffer1.byteLength !== buffer2.byteLength) {
-    return false;
-  }
-  const view1 = new Uint8Array(buffer1);
-  const view2 = new Uint8Array(buffer2);
-  for (let i = 0; i < view1.byteLength; i++) {
-    if (view1[i] !== view2[i]) {
-      return false;
+    if (buffer1.byteLength !== buffer2.byteLength) {
+        return false;
     }
-  }
-  return true;
+    const view1 = new Uint8Array(buffer1);
+    const view2 = new Uint8Array(buffer2);
+    for (let i = 0; i < view1.byteLength; i++) {
+        if (view1[i] !== view2[i]) {
+            return false;
+        }
+    }
+    return true;
 }
 
 // Sample data of a single agent of type '7'
@@ -187,7 +187,9 @@ describe("VisData module", () => {
                 fileName: "",
             };
             const result = parseVisDataMessage(visDataMsg);
-            expect(areArrayBuffersEqual(result.data, expectedFrame.data)).toBe(true);
+            expect(areArrayBuffersEqual(result.data, expectedFrame.data)).toBe(
+                true
+            );
             expect(result).toMatchObject(expectedFrame);
         });
         test("should throw error when there are too few subpoints", () => {

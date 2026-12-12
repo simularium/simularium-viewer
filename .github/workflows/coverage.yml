@@ -12,11 +12,14 @@ jobs:
             - name: "Install Node"
               uses: actions/setup-node@v4
               with:
-                  node-version: "20.x"
-            - name: "Install Deps"
-              run: npm install
+                  node-version-file: .nvmrc
+            - name: "Install pnpm"
+              # Version comes from the packageManager field in package.json
+              run: npm install -g "$(node -p "require('./package.json').packageManager")"
+            - run: pnpm install --frozen-lockfile
             - name: "Test"
-              run: npx vitest --coverage.enabled true
+              run: pnpm coverage
             - uses: davelosert/vitest-coverage-report-action@v2
               with:
                   github_token: ${{ secrets.GITHUB_TOKEN }}
+                  working-directory: packages/viewer
