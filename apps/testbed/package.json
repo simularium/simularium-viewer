@@ -1,0 +1,32 @@
+{
+    "name": "testbed_viewer",
+    "version": "1.0.0",
+    "private": true,
+    "description": "Test bed app for @aics/simularium-viewer",
+    "type": "module",
+    "scripts": {
+        "dev": "vite",
+        "build": "vite build",
+        "typeCheck": "tsc"
+    },
+    "license": "MIT",
+    "dependencies": {
+        "@aics/simularium-viewer": "workspace:*",
+        "@aics/vole-core": "^4.10.3",
+        "detect-collisions": "^9.27.6",
+        "lodash": "^4.18.1",
+        "react": "^19.3.1",
+        "react-dom": "^19.3.1",
+        "three": "^0.184.0",
+        "uuid": "^14.0.3"
+    },
+    "devDependencies": {
+        "@types/lodash": "^4.17.28",
+        "@types/react": "^19.3.3",
+        "@types/react-dom": "^19.3.0",
+        "@types/three": "^0.184.0",
+        "@vitejs/plugin-react": "^6.3.1",
+        "typescript": "^6.0.3",
+        "vite": "^8.4.2"
+    }
+}

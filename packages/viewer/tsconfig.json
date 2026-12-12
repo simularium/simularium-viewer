@@ -1,0 +1,19 @@
+{
+    // Type checks everything in src, tests included. The build uses
+    // tsconfig.build.json, which starts from the package entry instead.
+    "compilerOptions": {
+        "target": "ES2020",
+        "lib": ["ES2020", "DOM", "DOM.Iterable"],
+        "module": "ESNext",
+        "moduleResolution": "bundler",
+        "jsx": "react-jsx",
+        "strict": true,
+        "noImplicitAny": false,
+        "isolatedModules": true,
+        "skipLibCheck": true,
+        "noEmit": true,
+        "types": ["vitest/globals"]
+    },
+    "include": ["src"],
+    "exclude": ["src/visGeometry/workers"]
+}
