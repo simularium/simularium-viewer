@@ -222,7 +222,8 @@ export default class VolumeModel {
 
     public onChannelLoaded(_vol: Volume, channelIndex: number): void {
         if (this.drawable) {
-            const enabled = this.channelsEnabled[channelIndex];
+            const enabled =
+                !this.hidden && this.channelsEnabled.has(channelIndex);
             this.drawable.setChannelOptions(channelIndex, { enabled });
             this.drawable.updateScale();
             this.drawable.onChannelLoaded([channelIndex]);

@@ -24,7 +24,6 @@ import type {
     IClientSimulatorImpl,
     CacheLog,
 } from "@aics/simularium-viewer";
-import "../../es/style/style.css";
 
 // local test bed imports
 import PointSimulator from "./simulators/PointSimulator.ts";
@@ -130,7 +129,7 @@ const initialState: ViewerState = {
         appliedColors: [],
     },
     filePending: null,
-    selectedFile: "TEST_VOLUME",
+    selectedFile: "TEST_LIVEMODE_API",
     simulariumFile: null,
     clientSimulator: false,
     serverHealthy: false,
