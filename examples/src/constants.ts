@@ -174,4 +174,9 @@ export const TRAJECTORY_OPTIONS: TrajectoryOptions[] = [
         name: "Metaballs",
         simulatorType: SimulatorModes.localClientSimulator,
     },
+    {
+        id: "TEST_VOLUME",
+        name: "Volume",
+        simulatorType: SimulatorModes.localClientSimulator,
+    }
 ];

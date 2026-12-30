@@ -12,6 +12,7 @@ import SimulariumViewer, {
     ErrorLevel,
     NetConnectionParams,
     TrajectoryFileInfo,
+    VolumeLoadingMode,
     TrajectoryType,
 } from "@aics/simularium-viewer";
 import type {
@@ -24,12 +25,14 @@ import type {
     CacheLog,
 } from "@aics/simularium-viewer";
 
+// local test bed imports
 import PointSimulator from "./simulators/PointSimulator.ts";
 import BindingSimulator from "./simulators/BindingSimulator2D.ts";
 import PointSimulatorLive from "./simulators/PointSimulatorLive.ts";
 import PdbSimulator from "./simulators/PdbSimulator.ts";
 import SinglePdbSimulator from "./simulators/SinglePdbSimulator.ts";
 import CurveSimulator from "./simulators/CurveSimulator.ts";
+import VolumeSimulator from "./simulators/VolumeSimulator.ts";
 import SingleCurveSimulator from "./simulators/SingleCurveSimulator.ts";
 import MetaballSimulator from "./simulators/MetaballSimulator.ts";
 
@@ -59,6 +62,12 @@ import {
 import "@aics/simularium-viewer/style/style.css";
 import "./style.css";
 
+const volumeLoadingModes = {
+    none: VolumeLoadingMode.NONE,
+    wait: VolumeLoadingMode.WAIT,
+    hide: VolumeLoadingMode.HIDE,
+};
+
 interface ViewerState {
     renderStyle: RenderStyle;
     particleTypeNames: string[];
@@ -72,6 +81,7 @@ interface ViewerState {
     agentColors: number[] | string[];
     showPaths: boolean;
     timeStep: number;
+    totalSteps: number;
     totalDuration: number;
     filePending: {
         type: TrajectoryType;
@@ -148,6 +158,7 @@ class Viewer extends React.Component<InputParams, ViewerState> {
         super(props);
         this.viewerRef = React.createRef();
         this.handleJsonMeshData = this.handleJsonMeshData.bind(this);
+        this.handleScrubTime = this.handleScrubTime.bind(this);
         this.handleTimeChange = this.handleTimeChange.bind(this);
         this.loadFile = this.loadFile.bind(this);
         this.clearPendingFile = this.clearPendingFile.bind(this);
@@ -517,12 +528,14 @@ class Viewer extends React.Component<InputParams, ViewerState> {
             timeStep: data.timeStepSize,
             currentFrame: 0,
             currentTime: 0,
+            totalSteps: data.totalSteps,
             trajectoryTitle: data.trajectoryTitle,
         });
     }
 
-    public handleScrubTime(event): void {
-        simulariumController.gotoTime(parseFloat(event.target.value));
+    public handleScrubTime(event: React.ChangeEvent<HTMLInputElement>): void {
+        simulariumController.gotoTime(parseFloat(event.target.value) * this.state.timeStep +
+                                        this.state.firstFrameTime);
     }
 
     public handleUIDisplayData(uiDisplayData: UIDisplayData): void {
@@ -646,6 +659,10 @@ class Viewer extends React.Component<InputParams, ViewerState> {
 
             case "TEST_METABALLS":
                 config.clientSimulator = new MetaballSimulator();
+                break;
+
+            case "TEST_VOLUME":
+                config.clientSimulator = new VolumeSimulator();
                 break;
             default:
                 break;
@@ -977,7 +994,7 @@ class Viewer extends React.Component<InputParams, ViewerState> {
                                     step={1}
                                     value={this.state.currentFrame}
                                     max={this.state.totalSteps}
-                                    onChange={this.handleScrubFrame}
+                                    onChange={this.handleScrubTime}
                                 />
                                 <label htmlFor="slider">
                                     {this.state.currentFrame *
@@ -987,6 +1004,20 @@ class Viewer extends React.Component<InputParams, ViewerState> {
                                     {this.state.totalSteps *
                                         this.state.timeStep}
                                 </label>
+                            </div>
+                            <div className="ui-container">
+                                Volume loading mode:{" "}
+                                <select
+                                    onChange={({ target }) =>
+                                        simulariumController.setVolumeLoadingMode(
+                                            volumeLoadingModes[target.value]
+                                        )
+                                    }
+                                >
+                                    <option value="none">None</option>
+                                    <option value="wait">Wait</option>
+                                    <option value="hide">Hide</option>
+                                </select>
                             </div>
                         </div>
                         <div className="camera ui-container horizontal">

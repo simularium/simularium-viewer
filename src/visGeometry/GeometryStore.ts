@@ -2,6 +2,12 @@ import { forEach } from "lodash";
 import { OBJLoader } from "three/examples/jsm/loaders/OBJLoader.js";
 import jsLogger, { ILogger, ILogLevel } from "js-logger";
 import {
+    LoadSpec,
+    PrefetchDirection,
+    VolumeLoaderContext,
+    type ZarrLoaderFetchOptions,
+} from "@aics/vole-core";
+import {
     BufferGeometry,
     Object3D,
     Mesh,
@@ -23,8 +29,23 @@ import {
     MeshLoadRequest,
 } from "./types.js";
 import { MetaballMesh } from "./rendering/MetaballMesh.js";
+import VolumeModel from "./VolumeModel.js";
 
 export const DEFAULT_MESH_NAME = "SPHERE";
+// Added to the multiscale level index vole-core picks for volumes. Positive
+// values load coarser (lower resolution) levels, which load faster.
+const VOLUME_SCALE_LEVEL_BIAS = 1;
+// Max size in bytes of the volume data cache shared by all volume loaders.
+// Large enough to hold many timesteps of a volume, so playback can reuse them.
+const VOLUME_CACHE_MAX_SIZE = 1_500_000_000;
+// Prefetch further ahead in time than vole-core's defaults (12 timesteps, 30
+// chunks), which cover only a few timesteps of a multichannel volume. Playback
+// runs forward, so prefetch upcoming timesteps first.
+const VOLUME_FETCH_OPTIONS: ZarrLoaderFetchOptions = {
+    maxPrefetchDistance: [20, 5, 5, 5], // TZYX
+    maxPrefetchChunks: 120,
+    priorityDirections: [PrefetchDirection.T_PLUS],
+};
 
 type Registry = Map<string, AgentGeometry>;
 
@@ -48,6 +69,7 @@ class GeometryStore {
     private _geoLoadAttempted: Map<string, boolean>;
     private _cachedAssets: Map<string, string>;
     private _registry: Registry;
+    private volumeLoaderContext?: VolumeLoaderContext;
     public mlogger: ILogger;
     public static sphereGeometry: SphereGeometry = new SphereGeometry(
         1,
@@ -67,7 +89,8 @@ class GeometryStore {
         }
         if (
             displayType === GeometryDisplayType.PDB ||
-            displayType === GeometryDisplayType.OBJ
+            displayType === GeometryDisplayType.OBJ ||
+            displayType === GeometryDisplayType.VOLUME
         ) {
             return false;
         }
@@ -135,7 +158,10 @@ class GeometryStore {
         // forEach method for manipulating ThreeJs Mesh objects
         this._registry.forEach((value) => {
             const { displayType } = value;
-            if (displayType !== GeometryDisplayType.PDB) {
+            if (
+                displayType !== GeometryDisplayType.PDB &&
+                displayType !== GeometryDisplayType.VOLUME
+            ) {
                 const agentGeo = value as MeshGeometry;
                 iteratee(agentGeo);
             }
@@ -218,7 +244,7 @@ class GeometryStore {
         });
     }
 
-    private fetchPdb(url: string): Promise<PDBModel | undefined> {
+    private async fetchPdb(url: string): Promise<PDBModel | undefined> {
         /** Downloads a PDB from an external source */
 
         const pdbModel = new PDBModel(url);
@@ -388,35 +414,68 @@ class GeometryStore {
                     (error) => {
                         // if the request fails, leave agent as a sphere by default
                         this.mlogger.warn("Failed to load mesh: ", error, url);
-                        return reject(`Failed to load mesh: ${url}`);
+                        reject(`Failed to load mesh: ${url}`);
                     }
                 );
             } catch {
-                return reject(`Failed to load mesh: ${url}`);
+                reject(`Failed to load mesh: ${url}`);
             }
         });
     }
 
-    private attemptToLoadGeometry(
+    /** Don't start a volume load worker until we know we need it */
+    private async getVolumeLoaderContext(): Promise<VolumeLoaderContext> {
+        if (!this.volumeLoaderContext) {
+            // TODO this is missing optional config properties:
+            //   `maxActiveRequests`, `maxLowPriorityRequests`.
+            //   Do we want to set our own values for these?
+            this.volumeLoaderContext = new VolumeLoaderContext(
+                VOLUME_CACHE_MAX_SIZE
+            );
+            await this.volumeLoaderContext.onOpen();
+        }
+        return this.volumeLoaderContext;
+    }
+
+    private async fetchVolume(url: string): Promise<VolumeModel> {
+        // TODO should this be in a worker? Are we already in a worker here?
+        //   Should this class get a `VolumeLoaderContext` going?
+        const model = new VolumeModel();
+        this.setGeometryInRegistry(url, model, GeometryDisplayType.VOLUME);
+        const context = await this.getVolumeLoaderContext();
+        const loader = await context.createLoader(url, {
+            fetchOptions: VOLUME_FETCH_OPTIONS,
+        });
+        loader.syncMultichannelLoading(true);
+        const loadCallback = model.onChannelLoaded.bind(model);
+        const loadSpec = new LoadSpec();
+        loadSpec.scaleLevelBias = VOLUME_SCALE_LEVEL_BIAS;
+        const volume = await loader.createVolume(loadSpec, loadCallback);
+        model.setImage(volume);
+        model.loadInitialData();
+        return model;
+    }
+
+    /**
+     * Load new geometry if necessary, ie this geometry hasn't already
+     * been loaded or attempted and failed to be loaded.
+     *
+     * If it's already been attempted, or is already in the registry,
+     * this will return Promise<undefined>
+     *
+     * Otherwise, it first checks the cache, and then tries to load via
+     * a url. If provided a url and the loading fails, the geometry is replaced
+     * by default geometry (sphere), and the user is notified.
+     */
+    private async attemptToLoadGeometry(
         urlOrPath: string,
         displayType: GeometryDisplayType
-    ): Promise<PDBModel | MeshLoadRequest | undefined> {
-        /**
-         * Load new geometry if necessary, ie this geometry hasn't already
-         * been loaded or attempted and failed to be loaded.
-         *
-         * If it's already been attempted, or is already in the registry,
-         * this will return Promise<undefined>
-         *
-         * Otherwise, it first checks the cache, and then tries to load via
-         * a url. If provided a url and the loading fails, the geometry is replaced
-         * by default geometry (sphere), and the user is notified.
-         */
+    ): Promise<PDBModel | MeshLoadRequest | VolumeModel | undefined> {
         if (this._cachedAssets.has(urlOrPath)) {
             // if it's in the cached assets, parse the data
             // store it in the registry, and return it
             const file = this._cachedAssets.get(urlOrPath);
-            let geometry;
+            let geometry: PDBModel | MeshLoadRequest | undefined;
             if (file && displayType === GeometryDisplayType.PDB) {
                 const pdbModel = new PDBModel(urlOrPath);
                 pdbModel.parse(file, getFileExtension(urlOrPath));
@@ -435,11 +494,11 @@ class GeometryStore {
             this._cachedAssets.delete(urlOrPath);
             if (!geometry) {
                 // will replace geom in registry is sphere
-                return Promise.reject(
+                throw new Error(
                     `Tried to load from cache ${urlOrPath}, but something went wrong, check that the file formats provided match the displayType`
                 );
             }
-            return Promise.resolve(geometry);
+            return geometry;
         } else if (
             !this._registry.has(urlOrPath) &&
             !this._geoLoadAttempted.get(urlOrPath)
@@ -447,23 +506,20 @@ class GeometryStore {
             this._geoLoadAttempted.set(urlOrPath, true);
             switch (displayType) {
                 case GeometryDisplayType.PDB:
-                    return this.fetchPdb(urlOrPath).then((pdbModel) => {
-                        return pdbModel;
-                    });
+                    return await this.fetchPdb(urlOrPath);
                 case GeometryDisplayType.OBJ:
-                    return this.fetchObj(urlOrPath);
+                    return await this.fetchObj(urlOrPath);
+                case GeometryDisplayType.VOLUME:
+                    return await this.fetchVolume(urlOrPath);
                 default:
                     // will replace geom in registry is sphere
-                    return Promise.reject(
-                        `Don't know how to load this geometry: 
-                        ${displayType},
-                        ${urlOrPath}`
+                    throw new Error(
+                        `Don't know how to load this geometry: ${displayType}, ${urlOrPath}`
                     );
             }
         }
         // already loaded or attempted to load this geometry
-        // still want to return a promise
-        return Promise.resolve(undefined);
+        return undefined;
     }
 
     public async mapKeyToGeom(
@@ -511,33 +567,33 @@ class GeometryStore {
                     GeometryDisplayType.SPHERE
                 );
             }
-            return Promise.resolve({ geometry });
+            return { geometry };
         } else {
             // Handle request for non primitive geometry
             const lookupKey = checkAndSanitizePath(url);
-            return this.attemptToLoadGeometry(lookupKey, displayType)
-                .then((geometry) => {
-                    if (geometry) {
-                        return {
-                            geometry,
-                        };
-                    }
-                })
-                .catch((e) => {
-                    // if anything goes wrong, add a new sphere to the registry
-                    // using this same lookup key
-                    const geometry = this.createNewSphereGeometry(lookupKey);
-                    this.setGeometryInRegistry(
-                        lookupKey,
-                        geometry,
-                        GeometryDisplayType.SPHERE
-                    );
-                    return Promise.resolve({
-                        geometry,
-                        displayType: GeometryDisplayType.SPHERE,
-                        errorMessage: e,
-                    });
-                });
+            try {
+                const geometry = await this.attemptToLoadGeometry(
+                    lookupKey,
+                    displayType
+                );
+                if (geometry) {
+                    return { geometry };
+                }
+            } catch (e) {
+                // if anything goes wrong, add a new sphere to the registry
+                // using this same lookup key
+                const geometry = this.createNewSphereGeometry(lookupKey);
+                this.setGeometryInRegistry(
+                    lookupKey,
+                    geometry,
+                    GeometryDisplayType.SPHERE
+                );
+                return {
+                    geometry,
+                    displayType: GeometryDisplayType.SPHERE,
+                    errorMessage: (e as Error)?.message || (e as string),
+                };
+            }
         }
     }
 }
